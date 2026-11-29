@@ -43,6 +43,41 @@ Press `Ctrl+C` in the terminal to stop the server; `--rm` removes the stopped
 container. After changing the app, template, or JavaScript, rebuild the image
 and start a new container to see the changes.
 
+## Test the Web app
+
+From the repository root, build and run the Docker test target:
+
+```sh
+docker build --target test -t receipt-web-test ./web-app
+docker run --rm receipt-web-test
+```
+
+The tests use pytest and pytest-flask to check page rendering, the editable
+receipt controls, and the JavaScript assets referenced by the rendered page.
+The command reports Python server coverage and fails if it is below 80%.
+Coverage includes Web Python source files and excludes tests and the local
+`.venv` directory. It does not measure JavaScript or exercise browser image
+validation; browser tests are separate work.
+
+To run the same tests without Docker, install Python 3.10 and Pipenv, then run
+from `web-app`:
+
+```sh
+pipenv sync --dev
+pipenv run python -m pytest
+```
+
+To check formatting and lint in the test image:
+
+```sh
+docker run --rm receipt-web-test black --check app.py tests
+docker run --rm receipt-web-test pylint app.py tests
+```
+
+Test dependencies are locked in `web-app/Pipfile.lock`. The default Docker
+build still produces the Web runtime image; pytest and the test files are
+included only in the `test` target. Web build/test CI will be added separately.
+
 ## Run OCR with Docker
 
 Install Docker with a running Linux container engine (Docker Desktop on macOS
