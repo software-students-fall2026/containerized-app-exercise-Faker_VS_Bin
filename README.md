@@ -4,16 +4,17 @@
 
 # Receipt Scanner & Expense Tracker
 
-Our project will scan receipts, let users review the extracted information, and
-track spending. The current implementation includes a command-line OCR client
+This project scans receipts, lets users review the extracted information, and
+tracks spending. The current implementation includes a command-line OCR client
 and a Flask page for selecting receipt images, previewing them, and manually
 editing receipt details. The OCR client reads English-language PNG/JPEG receipts
 with Tesseract and returns recognized text, the purchase date, total, and tax.
 Amounts are integer cents; missing or conflicting fields are `null`.
 
-The expense dashboard, receipt CRUD APIs, and application database integration
-are planned work. Compose runs Web, OCR, and MongoDB together; the Web page can
-scan a receipt and fill the editable review form. Saving receipts is future work.
+Docker Compose runs the web app, OCR service, and MongoDB together. The upload
+page scans receipts and lets users review the extracted details. The receipt
+API saves and retrieves reviewed receipts in MongoDB. The expense dashboard
+shows monthly spending totals and a breakdown by category.
 See the [assignment requirements](./instructions.md).
 
 ## Run the receipt scanner with Docker Compose
@@ -32,9 +33,9 @@ The bundled `machine-learning-client/tests/fixtures/corner-deli.png` is a sample
 If port 8000 is occupied, set `WEB_PORT` before startup: `export WEB_PORT=8002`
 on macOS/Linux, or `$env:WEB_PORT="8002"` in PowerShell. Open that port instead.
 
-Web calls `http://ocr:8001/ocr` through `OCR_URL`. OCR runs its HTTP service on
-the Compose network; its port is not published on the host. MongoDB is available
-for later storage integration. Stop the stack with `docker compose down`.
+The web app calls `http://ocr:8001/ocr` through `OCR_URL` and connects to
+`mongodb://mongodb:27017` through `MONGO_URI`. Both connections run on the
+Compose network. Stop the stack with `docker compose down`.
 
 ## Run MongoDB with Docker Compose
 
@@ -78,8 +79,8 @@ the locked dependencies are installed inside the image. No local Python setup
 is needed. The image includes the Flask app, HTML template, and static JavaScript
 and runs as a non-root user with debug mode disabled.
 
-This command runs Web alone for page preview and manual editing. Use the Compose
-setup above to scan receipts with OCR. Receipt saving is not yet implemented.
+This command runs the web app by itself for page preview and manual editing.
+Use the Compose setup above for OCR, receipt storage, and the dashboard.
 
 The container uses Flask's development server for this local preview. Port 8000
 on your computer maps to port 5000 inside the container. If port 8000 is in use,
@@ -131,8 +132,8 @@ The backend validates reviewed receipt objects with these field names. For examp
   Unknown fields are rejected.
 
 The frontend should convert dollar inputs to integer cents before submission.
-This is the reviewed-data contract; receipt save/retrieve/edit/delete APIs are
-still planned work in this PR.
+Use `POST /api/receipts` to save a reviewed receipt, `GET /api/receipts` to list
+saved receipts, and `GET /api/receipts/<id>` to retrieve a single receipt.
 
 ## Run OCR with Docker
 
