@@ -136,7 +136,29 @@ The frontend should convert dollar inputs to integer cents before submission.
 Use `POST /api/receipts` to save a reviewed receipt, `GET /api/receipts` to list
 saved receipts, and `GET /api/receipts/<id>` to retrieve a single receipt.
 
-## Run OCR with Docker
+## Demo the expense dashboard
+
+Start the services using the Docker Compose instructions above. Then run these
+commands from your terminal to save two sample receipts through the API. If
+you set `WEB_PORT` to a different value, use that port in both URLs.
+
+```sh
+curl -fsS -i http://localhost:8000/api/receipts \
+  -H "Content-Type: application/json" \
+  --data '{"merchant":"Demo Cafe","date":"2026-11-25","total_cents":1875,"category":"food"}'
+
+curl -fsS -i http://localhost:8000/api/receipts \
+  -H "Content-Type: application/json" \
+  --data '{"merchant":"Demo Transit","date":"2026-12-01","total_cents":725,"category":"transport"}'
+```
+
+Each request should return `201 Created`. Open the
+[expense dashboard](http://localhost:8000/dashboard) to check the results.
+
+With an empty database before the demo, the monthly table should show $18.75
+for November 2026 and $7.25 for December 2026. The category chart should show
+Food at $18.75 and Transport at $7.25. Each request creates a new saved receipt,
+so repeating the commands adds to the totals.
 
 Install Docker with a running Linux container engine (Docker Desktop on macOS
 or Windows, or Docker Engine on Linux). Run these commands from the repository
