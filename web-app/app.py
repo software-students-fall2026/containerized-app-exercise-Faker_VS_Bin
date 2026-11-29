@@ -1,56 +1,151 @@
-"""Flask pages for receipt upload and preview."""
+"""Receipt upload, OCR forwarding, and expense dashboard."""
 
 import os
 
 import requests
 from flask import Flask, jsonify, render_template, request
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 
-app = Flask(__name__)
-app.config.update(
-    MAX_CONTENT_LENGTH=5_000_000,
-    OCR_URL=os.environ.get("OCR_URL", "http://127.0.0.1:8001/ocr"),
-)
-
-
-@app.get("/")
-def upload_receipt():
-    """Render the receipt upload and preview page."""
-    return render_template("upload.html")
+from receipt_api import api
+from receipt_model import CATEGORIES, valid_date
 
 
-@app.errorhandler(413)
-def image_too_large(_error):
-    """Return a readable error when an upload exceeds the limit."""
-    return jsonify(error="The image exceeds 5 MB."), 413
+def format_dollars(total_cents):
+    """Format an integer-cent amount for display."""
+    dollars, cents = divmod(total_cents, 100)
+    return f"{dollars}.{cents:02d}"
 
 
-@app.post("/api/receipts/scan")
-def scan_receipt():
-    """Forward raw image bytes and return the OCR result."""
-    if request.mimetype not in {"image/png", "image/jpeg"}:
-        return jsonify(error="Choose a PNG or JPEG image."), 415
+def spending_summary_rows(receipts):
+    """Build monthly and category totals from saved receipts."""
+    monthly_totals = {}
+    category_totals = {}
 
-    image = request.get_data()
-    if not image:
-        return jsonify(error="Choose a receipt image first."), 400
+    for receipt in receipts:
+        amount = receipt.get("total_cents")
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+            continue
 
-    try:
-        with requests.post(
-            app.config["OCR_URL"],
-            data=image,
-            headers={"Content-Type": request.mimetype},
-            timeout=(3, 40),
-            allow_redirects=False,
-        ) as response:
-            payload = response.json()
-            if not isinstance(payload, dict):
-                raise ValueError("Expected a JSON object")
-            status = response.status_code
-    except requests.exceptions.Timeout:
-        return jsonify(error="Scanning timed out. Please try again."), 504
-    except ValueError:
-        return jsonify(error="The OCR service returned an invalid response."), 502
-    except requests.exceptions.RequestException:
-        return jsonify(error="The OCR service is unavailable."), 503
+        try:
+            receipt_date = valid_date(receipt.get("date"))
+        except ValueError:
+            continue
 
-    return jsonify(payload), status
+        month = receipt_date[:7]
+        monthly_totals[month] = monthly_totals.get(month, 0) + amount
+
+        category = receipt.get("category")
+        if not isinstance(category, str) or category not in CATEGORIES:
+            category = "other"
+        category_totals[category] = category_totals.get(category, 0) + amount
+
+    monthly_rows = [
+        {"month": month, "amount": format_dollars(amount)}
+        for month, amount in sorted(monthly_totals.items())
+    ]
+    category_rows = [
+        {
+            "label": category.title(),
+            "amount": format_dollars(amount),
+            "total_cents": amount,
+        }
+        for category, amount in sorted(
+            category_totals.items(), key=lambda entry: (-entry[1], entry[0])
+        )
+    ]
+
+    return monthly_rows, category_rows
+
+
+def create_app(config=None, collection=None):
+    """Build an app and configure its receipt collection."""
+    application = Flask(__name__)
+    application.config.from_mapping(
+        MONGO_URI=os.environ.get("MONGO_URI", "mongodb://localhost:27017"),
+        MONGO_DB=os.environ.get("MONGO_DB", "receipt_tracker"),
+        MAX_CONTENT_LENGTH=5_000_000,
+        OCR_URL=os.environ.get("OCR_URL", "http://127.0.0.1:8001/ocr"),
+    )
+    application.config.update(config or {})
+    if collection is None:
+        mongo = MongoClient(
+            application.config["MONGO_URI"],
+            serverSelectionTimeoutMS=3000,
+            connectTimeoutMS=3000,
+            socketTimeoutMS=5000,
+            connect=False,
+        )
+        application.extensions["mongo_client"] = mongo
+        collection = mongo[application.config["MONGO_DB"]]["receipts"]
+    application.extensions["receipts"] = collection
+    application.register_blueprint(api)
+
+    @application.get("/")
+    def upload_receipt():
+        """Render the existing receipt upload and preview page."""
+        return render_template("upload.html")
+
+    @application.errorhandler(413)
+    def image_too_large(_error):
+        """Return a readable error when an upload exceeds the limit."""
+        return jsonify(error="The image exceeds 5 MB."), 413
+
+    @application.post("/api/receipts/scan")
+    def scan_receipt():
+        """Forward raw image bytes and return the OCR result."""
+        if request.mimetype not in {"image/png", "image/jpeg"}:
+            return jsonify(error="Choose a PNG or JPEG image."), 415
+
+        image = request.get_data()
+        if not image:
+            return jsonify(error="Choose a receipt image first."), 400
+
+        try:
+            with requests.post(
+                application.config["OCR_URL"],
+                data=image,
+                headers={"Content-Type": request.mimetype},
+                timeout=(3, 40),
+                allow_redirects=False,
+            ) as response:
+                payload = response.json()
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected a JSON object")
+                status = response.status_code
+        except requests.exceptions.Timeout:
+            return jsonify(error="Scanning timed out. Please try again."), 504
+        except ValueError:
+            return jsonify(error="The OCR service returned an invalid response."), 502
+        except requests.exceptions.RequestException:
+            return jsonify(error="The OCR service is unavailable."), 503
+
+        return jsonify(payload), status
+
+    @application.get("/dashboard")
+    def expense_dashboard():
+        """Render monthly spending and spending by category."""
+        try:
+            receipts = application.extensions["receipts"].find(
+                {}, {"_id": 0, "date": 1, "total_cents": 1, "category": 1}
+            )
+            monthly_rows, category_rows = spending_summary_rows(receipts)
+        except PyMongoError:
+            return (
+                render_template(
+                    "dashboard.html",
+                    load_error="Could not load receipts. Please try again.",
+                ),
+                503,
+            )
+
+        return render_template(
+            "dashboard.html",
+            monthly_totals=monthly_rows,
+            category_totals=category_rows,
+        )
+
+    return application
+
+
+app = create_app()

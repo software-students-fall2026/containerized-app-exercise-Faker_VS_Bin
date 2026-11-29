@@ -1,10 +1,14 @@
 """Read a receipt image with Tesseract and parse the recognized text."""
 
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryFile
+
+from PIL import ExifTags, Image, ImageOps
 
 from receipts.parser import parse_receipt
 
@@ -13,18 +17,56 @@ class ReceiptOCRError(Exception):
     """The OCR engine could not produce receipt text."""
 
 
+class EngineUnavailable(ReceiptOCRError):
+    """The Tesseract executable is missing."""
+
+
+class ScanTimeout(ReceiptOCRError):
+    """The engine exceeded its time budget."""
+
+
+IMAGE_SIGNATURES = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
+
+
+def _ocr_input(image, stack):
+    """Apply a camera JPEG's display orientation before passing its pixels to OCR."""
+    header = image.read(8)
+    image.seek(0)
+    if header.startswith(IMAGE_SIGNATURES["image/png"]):
+        return image
+    if not header.startswith(IMAGE_SIGNATURES["image/jpeg"]):
+        raise ReceiptOCRError("Use a PNG or JPEG receipt image.")
+
+    try:
+        photo = stack.enter_context(Image.open(image, formats=["JPEG"]))
+        orientation = photo.getexif().get(ExifTags.Base.Orientation)
+        if orientation not in range(2, 9):
+            image.seek(0)
+            return image
+
+        # Tesseract accepts a grayscale PGM stream, without copying EXIF metadata.
+        photo.draft("L", photo.size)
+        ImageOps.exif_transpose(photo, in_place=True)
+        grayscale = stack.enter_context(photo.convert("L"))
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ReceiptOCRError("Could not read the JPEG receipt image.") from exc
+
+    pixels = stack.enter_context(TemporaryFile())
+    grayscale.save(pixels, format="PPM")
+    pixels.seek(0)
+    return pixels
+
+
 def extract_text(image_path: str | Path) -> str:
     """Recognize an English receipt in a PNG or JPEG file."""
     # The child reads the same file descriptor, so its offset must match seek(0).
-    with Path(image_path).open("rb", buffering=0) as image:
-        header = image.read(8)
-        if not header.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
-            raise ReceiptOCRError("Use a PNG or JPEG receipt image.")
-        image.seek(0)
+    with ExitStack() as stack:
+        image = stack.enter_context(Path(image_path).open("rb", buffering=0))
+        source = _ocr_input(image, stack)
         try:
             result = subprocess.run(
                 ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6"],
-                stdin=image,
+                stdin=source,
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -32,9 +74,9 @@ def extract_text(image_path: str | Path) -> str:
                 timeout=30,
             )
         except FileNotFoundError as exc:
-            raise ReceiptOCRError("Install Tesseract and add it to PATH.") from exc
+            raise EngineUnavailable("Install Tesseract and add it to PATH.") from exc
         except subprocess.TimeoutExpired as exc:
-            raise ReceiptOCRError("OCR timed out after 30 seconds.") from exc
+            raise ScanTimeout("OCR timed out after 30 seconds.") from exc
         except subprocess.CalledProcessError as exc:
             raise ReceiptOCRError(
                 "Tesseract could not read the image. Check the file and English model."

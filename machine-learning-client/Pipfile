@@ -4,10 +4,13 @@ verify_ssl = true
 name = "pypi"
 
 [packages]
-pylint = "*"
-black = "*"
+pillow = "*"
 
 [dev-packages]
+black = "==23.11.0"
+pylint = "==3.0.2"
+pytest = "==8.3.5"
+pytest-cov = "==5.0.0"
 
 [requires]
 python_version = "3.10"

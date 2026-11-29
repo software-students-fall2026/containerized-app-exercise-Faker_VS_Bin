@@ -1,0 +1,26 @@
+name: Web app CI
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker build --target test -t receipt-web-test ./web-app
+
+      - name: Run tests with at least 80% server coverage
+        run: docker run --rm receipt-web-test
+
+      - name: Build runtime image
+        run: docker build -t receipt-web ./web-app
