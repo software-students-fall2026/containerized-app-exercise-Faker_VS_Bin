@@ -104,9 +104,7 @@ def test_rejection_preserves_edits(page, app_url):
     open_receipt(page, app_url)
     page.locator("#save-receipt").click()
 
-    expect(page.locator("#review-message")).to_contain_text(
-        "Please correct the date."
-    )
+    expect(page.locator("#review-message")).to_contain_text("Please correct the date.")
     expect(page.locator('[name="total"]')).to_have_value("18.75")
     expect(page.locator('[name="total"]')).to_be_enabled()
 
@@ -192,7 +190,5 @@ def test_scan_response(page, app_url, status):
         expect(page.locator('[name="merchant"]')).to_have_value("CORNER DELI")
         expect(page.locator('[name="total"]')).to_have_value("18.75")
     else:
-        expect(page.locator("#message")).to_contain_text(
-            "Scanner unavailable."
-        )
+        expect(page.locator("#message")).to_contain_text("Scanner unavailable.")
         expect(page.locator("#preview")).to_be_visible()
