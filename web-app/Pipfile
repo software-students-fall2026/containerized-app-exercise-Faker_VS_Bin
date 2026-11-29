@@ -7,6 +7,7 @@ name = "pypi"
 pylint = "*"
 black = "*"
 flask = "*"
+pymongo = "~=4.18"
 
 [dev-packages]
 pytest = "==8.3.5"

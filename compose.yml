@@ -1,0 +1,33 @@
+services:
+  web:
+    build: ./web-app
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:5000"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: receipt_tracker
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  ocr:
+    build: ./machine-learning-client
+    entrypoint: ["python", "-m", "receipts.api"]
+    command: ["--host", "0.0.0.0", "--port", "8001"]
+    stop_signal: SIGINT
+
+  mongodb:
+    image: mongo:7.0.48
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  mongo_data:

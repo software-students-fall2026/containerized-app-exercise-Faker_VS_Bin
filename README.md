@@ -10,10 +10,40 @@ editing receipt details. The OCR client reads English-language PNG/JPEG receipts
 with Tesseract and returns recognized text, the purchase date, total, and tax.
 Amounts are integer cents; missing or conflicting fields are `null`.
 
-The expense dashboard, receipt APIs, MongoDB integration, and three-service Docker
-Compose setup are planned work. The Web page and OCR client currently run
-independently; no database, environment variables, or API keys are required yet.
+The expense dashboard and receipt CRUD APIs are planned work. Compose starts
+Web, OCR, and MongoDB together; the browser-to-OCR and receipt-saving workflows
+still need to be connected.
 See the [assignment requirements](./instructions.md).
+
+## Run all services with Docker Compose
+
+From the repository root:
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Open [http://localhost:8000/](http://localhost:8000/). Set `WEB_PORT` in your shell
+before startup to use another host port, for example `export WEB_PORT=8002`
+(PowerShell: `$env:WEB_PORT="8002"`). Stop the stack with `docker compose down`.
+
+Web waits for MongoDB to become healthy and connects to `mongodb://mongodb:27017`
+using database `receipt_tracker`. Verify the connection from Web:
+
+```sh
+docker compose exec web python -c "from app import app; print(app.extensions['mongo_client'].admin.command('ping'))"
+```
+
+The OCR service is internal to Compose at `http://ocr:8001/ocr`. It accepts raw
+PNG/JPEG bytes with the matching `Content-Type` at `POST /ocr`; its port is not
+published on the host. The browser page currently provides local preview and
+manual review; it does not yet call OCR or save receipts.
+
+MongoDB is also available on the host at
+`mongodb://127.0.0.1:27017/receipt_tracker`, without credentials or starter data.
+Set `MONGO_PORT` before startup if port 27017 is occupied. Data in the named
+`mongo_data` volume survives `docker compose down`; add `--volumes` to delete it.
 
 ## Run the Web page with Docker
 
