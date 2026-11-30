@@ -5,6 +5,8 @@ from unittest.mock import patch
 import pytest
 import requests
 
+from tests.helpers import signed_in_client
+
 from app import app
 
 
@@ -13,7 +15,7 @@ def scan_client(monkeypatch):
     """Configure an isolated test client."""
     monkeypatch.setitem(app.config, "TESTING", True)
     monkeypatch.setitem(app.config, "OCR_URL", "http://ocr.test/ocr")
-    return app.test_client()
+    return signed_in_client(app)
 
 
 @pytest.mark.parametrize(

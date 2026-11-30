@@ -4,6 +4,8 @@ from unittest.mock import Mock
 
 from pymongo.errors import PyMongoError
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 
@@ -17,7 +19,7 @@ def test_monthly_csv_groups_saved_receipts():
         {"date": "2026-11-20"},
         {"date": "2026-11-31", "total_cents": 500},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     page = client.get("/dashboard")
     assert 'href="/dashboard/monthly.csv"' in page.get_data(as_text=True)
@@ -39,7 +41,7 @@ def test_monthly_csv_with_no_receipts():
     """Return just the CSV header when the collection is empty."""
     collection = Mock()
     collection.find.return_value = []
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard/monthly.csv")
 
@@ -51,7 +53,7 @@ def test_monthly_csv_when_database_is_unavailable():
     """Return a service error if receipt data cannot be read."""
     collection = Mock()
     collection.find.side_effect = PyMongoError("database unavailable")
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard/monthly.csv")
 

@@ -188,6 +188,7 @@ async function scanReceipt() {
       method: "POST",
       headers: {
         "Content-Type": file.type,
+        "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
       },
       body: file,
       signal: controller.signal,
@@ -349,6 +350,7 @@ async function saveReceipt(event) {
       headers: {
         "Content-Type": "application/json",
         "Idempotency-Key": pendingSave.key,
+        "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
       },
       body: JSON.stringify(pendingSave.body),
       signal: controller.signal,
@@ -357,7 +359,7 @@ async function saveReceipt(event) {
     const result = await response.json().catch(() => null);
 
     // These responses mean the request was rejected before saving.
-    if ([400, 404, 409, 413, 415, 422].includes(response.status)) {
+    if ([400, 401, 403, 404, 409, 413, 415, 422].includes(response.status)) {
       saveState = "idle";
       pendingSave = null;
 

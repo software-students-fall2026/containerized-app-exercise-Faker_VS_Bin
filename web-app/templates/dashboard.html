@@ -17,6 +17,7 @@
     <nav class="page-nav" aria-label="Main navigation">
       <a href="{{ url_for('upload_receipt') }}">Scan receipt</a>
       <a href="{{ url_for('expense_dashboard') }}" aria-current="page">Dashboard</a>
+      {% include 'account.html' %}
     </nav>
     <h1>Expense Dashboard</h1>
     <p class="intro">Your saved receipts and spending, in one place.</p>

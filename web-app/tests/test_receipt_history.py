@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from werkzeug.serving import make_server
 
 from app import create_app
+from tests.helpers import sign_in_browser
 
 RECEIPT = {
     "id": "receipt-1",
@@ -20,7 +21,7 @@ RECEIPT = {
 
 
 @pytest.fixture(name="history_url")
-def history_url_fixture():
+def history_url_fixture(page):
     """Serve the dashboard without requiring a running database."""
     collection = Mock()
     collection.find.return_value = []
@@ -29,6 +30,7 @@ def history_url_fixture():
     server = make_server("127.0.0.1", 0, application, threaded=True)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    sign_in_browser(page, application, f"http://127.0.0.1:{server.server_port}")
 
     try:
         yield f"http://127.0.0.1:{server.server_port}/dashboard"

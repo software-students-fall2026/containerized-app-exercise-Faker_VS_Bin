@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% set registering = request.endpoint == 'auth.register' %}
+  <title>{{ 'Create account' if registering else 'Log in' }} · Receipt Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <main class="auth-card">
+    <p class="intro">Receipt Tracker</p>
+    <h1>{{ 'Create your account' if registering else 'Welcome back' }}</h1>
+    <p class="intro">{{ 'Keep your receipts and spending in your own ledger.' if registering else 'Log in to scan receipts and track your spending.' }}</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="auth-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" value="{{ request.form.get('username', '') }}" required aria-describedby="username-help">
+      <small id="username-help">3–32 letters, numbers, or underscores.</small>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="{{ 'new-password' if registering else 'current-password' }}" minlength="{{ 8 if registering else 1 }}" maxlength="128" required{% if registering %} aria-describedby="password-help"{% endif %}>
+      {% if registering %}
+        <small id="password-help">Use 8–128 characters.</small>
+        <label for="confirm-password">Confirm password</label>
+        <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      {% endif %}
+      <button type="submit">{{ 'Create account' if registering else 'Log in' }}</button>
+    </form>
+    <p class="auth-footer">
+      {% if registering %}
+        Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a>
+      {% else %}
+        New here? <a href="{{ url_for('auth.register') }}">Create an account</a>
+      {% endif %}
+    </p>
+  </main>
+</body>
+</html>

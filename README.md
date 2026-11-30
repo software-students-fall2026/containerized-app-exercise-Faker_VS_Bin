@@ -33,8 +33,9 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Open [http://localhost:8000/](http://localhost:8000/), choose a PNG/JPEG receipt,
-then click **Scan receipt**. Review and edit the extracted fields after scanning.
+Open [http://localhost:8000/](http://localhost:8000/), create an account or log in,
+choose a PNG/JPEG receipt, then click **Scan receipt**. Review the fields and
+click **Save expense**.
 The bundled `machine-learning-client/tests/fixtures/corner-deli.png` is a sample.
 
 If port 8000 is occupied, set `WEB_PORT` before startup: `export WEB_PORT=8002`
@@ -49,6 +50,28 @@ fields, and a UTC scan timestamp in `receipt_tracker.ocr_scans`. These scans
 are separate from reviewed expenses in `receipts` and do not affect dashboard
 totals. Both services use `receipt_tracker` unless `MONGO_DB` is configured.
 If a configured database cannot save a scan, OCR reports an error.
+
+## Accounts and private ledgers
+
+Create an account at `/register` or sign in at `/login`. Usernames are
+case-insensitive and use 3–32 letters, numbers, or underscores. Passwords use
+8–128 characters and are stored as hashes in MongoDB's `users` collection.
+Use **Log out** to end your session.
+
+Each account sees only its own receipts, dashboard, and CSV export. Existing
+receipts without an owner remain in MongoDB and are not assigned to new users.
+Accounts and receipts survive container recreation through the existing volume.
+
+Optionally set a long, random `SECRET_KEY` environment variable before starting
+Compose to preserve login sessions across Web restarts. Without it, a random
+key is generated at startup and users sign in again after a Web restart.
+Sessions expire after seven days of inactivity. For HTTPS hosting, set
+`SESSION_COOKIE_SECURE=true`; leave it false for local HTTP development.
+
+Private API calls require the login session cookie. Requests that change data
+also require `X-CSRF-Token` from the current page; the upload interface sends it
+automatically. Anonymous API calls return `401`, invalid CSRF tokens return
+`403`, and another account's receipt IDs return `404`.
 
 ## Run MongoDB with Docker Compose
 
@@ -92,8 +115,8 @@ the locked dependencies are installed inside the image. No local Python setup
 is needed. The image includes the Flask app, HTML template, and static JavaScript
 and runs as a non-root user with debug mode disabled.
 
-This command runs the web app by itself for page preview and manual editing.
-Use the Compose setup above for OCR, receipt storage, and the dashboard.
+This command previews the login and registration pages. Use the Compose setup
+above for account storage, receipt scanning, and the dashboard.
 
 The container uses Flask's development server for this local preview. Port 8000
 on your computer maps to port 5000 inside the container. If port 8000 is in use,
@@ -113,8 +136,9 @@ docker build --target test -t receipt-web-test ./web-app
 docker run --rm receipt-web-test
 ```
 
-The pytest and pytest-flask tests cover the upload page, OCR requests, database
-configuration, receipt validation, the receipt API, and dashboard summaries.
+The pytest and pytest-flask tests cover login, registration, account isolation,
+the upload page, OCR requests, database configuration, receipt validation,
+the receipt API, and dashboard summaries.
 Python server coverage must reach 80%.
 
 ## Reviewed receipt data
@@ -154,18 +178,22 @@ saved receipts, and `GET /api/receipts/<id>` to retrieve a single receipt.
 
 Start the services with Docker Compose, then copy the `id` from the response
 when you create a receipt or from an entry returned by `GET /api/receipts`.
-Use a test receipt for this example. Set `WEB_URL` to match your `WEB_PORT` if
-you changed it.
+Use a test receipt for this example. Set `WEB_URL` to match your `WEB_PORT`.
+For local API testing, set `SESSION_COOKIE` to your browser's `session=...`
+cookie and `CSRF_TOKEN` to the current page's hidden `csrf_token` value. Keep
+these values private; the browser interface manages them automatically.
 
 ```sh
 WEB_URL=http://localhost:8000
 RECEIPT_ID=replace-with-your-test-receipt-id
 
 curl -fsS -i -X PATCH "$WEB_URL/api/receipts/$RECEIPT_ID" \
+  -b "$SESSION_COOKIE" -H "X-CSRF-Token: $CSRF_TOKEN" \
   -H 'Content-Type: application/json' \
   --data '{"total_cents":2050}'
 
-curl -fsS -i -X DELETE "$WEB_URL/api/receipts/$RECEIPT_ID"
+curl -fsS -i -X DELETE "$WEB_URL/api/receipts/$RECEIPT_ID" \
+  -b "$SESSION_COOKIE" -H "X-CSRF-Token: $CSRF_TOKEN"
 ```
 
 `PATCH` applies the supplied fields and returns the updated receipt with
@@ -176,27 +204,21 @@ Both endpoints return `400 Bad Request` for a malformed ID or
 
 ## Demo the expense dashboard
 
-Start the services using the Docker Compose instructions above. Then save two
-sample receipts through the API. If you configured a different `WEB_PORT`,
-use that port in both URLs.
+Start Compose and create a new account. Upload the bundled sample image,
+scan it, and review the fields before saving. Remove the image and upload it
+again to create the second example with these edited values:
 
-```sh
-curl -fsS -i http://localhost:8000/api/receipts \
-  -H "Content-Type: application/json" \
-  --data '{"merchant":"Demo Cafe","date":"2026-11-25","total_cents":1875,"category":"food"}'
+| Merchant | Date | Total | Category |
+| --- | --- | --- | --- |
+| Demo Cafe | 2026-11-25 | $18.75 | Food |
+| Demo Transit | 2026-12-01 | $7.25 | Transport |
 
-curl -fsS -i http://localhost:8000/api/receipts \
-  -H "Content-Type: application/json" \
-  --data '{"merchant":"Demo Transit","date":"2026-12-01","total_cents":725,"category":"transport"}'
-```
+Open **Dashboard** after saving both receipts.
 
-Both requests should return `201 Created`. Open the
-[expense dashboard](http://localhost:8000/dashboard).
-
-If you started with an empty database, the monthly table should show $18.75 for
+If you started with an empty account, the monthly table should show $18.75 for
 November 2026 and $7.25 for December 2026. The category chart should show Food
-at $18.75 and Transport at $7.25. Running the commands again adds two more
-receipts to the totals.
+at $18.75 and Transport at $7.25. Saving these examples again adds two more
+receipts to that account's totals. A second account starts with an empty ledger.
 
 ## Run OCR with Docker
 

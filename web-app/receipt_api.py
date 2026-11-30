@@ -8,6 +8,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
 from receipt_model import CATEGORIES, valid_date, validate_receipt
+from auth import owner_filter
 
 api = Blueprint("receipts", __name__, url_prefix="/api/receipts")
 
@@ -58,7 +59,7 @@ def serialize(document):
         **{
             key: value
             for key, value in document.items()
-            if key not in {"_id", "_save_key"}
+            if key not in {"_id", "_save_key", "owner_id"}
         },
     }
 
@@ -76,9 +77,10 @@ def save_receipt():
     request.max_content_length = 65_536
     fields = validate_receipt(request.get_json())
     document = fields.copy()
+    document.update(owner_filter())
     key = request.headers.get("Idempotency-Key")
     if key is not None:
-        key = str(UUID(key))
+        key = f"{document['owner_id']}:{UUID(key)}"
         # The unique index also protects simultaneous retries on different workers.
         collection().create_index("_save_key", unique=True, sparse=True)
         document["_save_key"] = key
@@ -90,7 +92,7 @@ def save_receipt():
     except DuplicateKeyError:
         if key is None:
             raise
-        existing = collection().find_one({"_save_key": key})
+        existing = collection().find_one({"_save_key": key, **owner_filter()})
         if existing is None:
             raise
         if any(existing.get(field) != value for field, value in fields.items()):
@@ -123,7 +125,7 @@ def list_receipts():
         raise ValueError("limit and offset must be integers") from error
     if not 1 <= limit <= 500 or not 0 <= offset <= 2**31 - 1:
         raise ValueError("limit must be 1 to 500; offset must be 0 to 2147483647")
-    query = {}
+    query = owner_filter()
     category = request.args.get("category")
     if category is not None:
         if category not in CATEGORIES:
@@ -155,7 +157,7 @@ def list_receipts():
 @api.get("/<receipt_id>")
 def get_receipt(receipt_id):
     """Retrieve one stored receipt."""
-    document = collection().find_one({"_id": object_id(receipt_id)})
+    document = collection().find_one({"_id": object_id(receipt_id), **owner_filter()})
     if document is None:
         return jsonify(error="Receipt not found"), 404
     return jsonify(serialize(document))
@@ -169,7 +171,9 @@ def edit_receipt(receipt_id):
     changes = validate_receipt(request.get_json(), partial=True)
     changes["updated_at"] = timestamp()
     document = collection().find_one_and_update(
-        {"_id": identifier}, {"$set": changes}, return_document=ReturnDocument.AFTER
+        {"_id": identifier, **owner_filter()},
+        {"$set": changes},
+        return_document=ReturnDocument.AFTER,
     )
     if document is None:
         return jsonify(error="Receipt not found"), 404
@@ -179,7 +183,7 @@ def edit_receipt(receipt_id):
 @api.delete("/<receipt_id>")
 def delete_receipt(receipt_id):
     """Delete one receipt and its expense record."""
-    result = collection().delete_one({"_id": object_id(receipt_id)})
+    result = collection().delete_one({"_id": object_id(receipt_id), **owner_filter()})
     if result.deleted_count == 0:
         return jsonify(error="Receipt not found"), 404
     return "", 204

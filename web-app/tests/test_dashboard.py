@@ -5,6 +5,8 @@ from unittest.mock import Mock
 
 from pymongo.errors import PyMongoError
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 
@@ -18,7 +20,7 @@ def test_dashboard_groups_receipts_by_month():
         {"date": "2026-11-20"},
         {"date": "2026-11-31", "total_cents": 500},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
@@ -32,7 +34,7 @@ def test_dashboard_with_no_receipts():
     """Show the empty state when there are no saved receipts."""
     collection = Mock()
     collection.find.return_value = []
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
@@ -44,7 +46,7 @@ def test_dashboard_when_database_is_unavailable():
     """Show a readable error when MongoDB is unavailable."""
     collection = Mock()
     collection.find.side_effect = PyMongoError("Database unavailable")
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
@@ -62,7 +64,7 @@ def test_dashboard_shows_spending_by_category():
         {"date": "2026-12-05", "total_cents": 450, "category": "shopping"},
         {"date": "2026-12-06", "total_cents": 200},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
@@ -93,7 +95,7 @@ def test_dashboard_shows_zero_spending():
     collection.find.return_value = [
         {"date": "2026-11-02", "total_cents": 0, "category": "food"},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
@@ -111,7 +113,7 @@ def test_dashboard_filters_category_chart_by_month():
         {"date": "2026-11-02", "total_cents": 1240, "category": "food"},
         {"date": "2026-12-01", "total_cents": 760, "category": "transport"},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard?month=2026-11")
 
@@ -130,7 +132,7 @@ def test_dashboard_filter_shows_empty_month():
     collection.find.return_value = [
         {"date": "2026-11-02", "total_cents": 1240, "category": "food"},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard?month=2027-01")
 
@@ -145,7 +147,7 @@ def test_dashboard_filter_shows_empty_month():
 def test_dashboard_rejects_invalid_month():
     """Reject an invalid calendar month before querying MongoDB."""
     collection = Mock()
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard?month=2026-13")
 
@@ -162,7 +164,7 @@ def test_dashboard_monthly_bars_use_largest_month_as_scale():
         {"date": "2026-11-02", "total_cents": 200},
         {"date": "2026-11-17", "total_cents": 300},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get("/dashboard")
 
