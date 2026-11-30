@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 from bson import ObjectId
 import pytest
-from pymongo.errors import ServerSelectionTimeoutError
+from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 
 from app import create_app
 
@@ -179,3 +179,46 @@ def test_delete_receipt(receipt_api):
     assert response.status_code == 204
     assert response.data == b""
     collection.delete_one.assert_called_once_with({"_id": identifier})
+
+
+@pytest.mark.parametrize("lost_response", [False, True])
+def test_save_retry_returns_original_receipt(receipt_api, lost_response):
+    """A retry returns one stored receipt even if the first result was lost."""
+    client, store = receipt_api
+    documents = []
+
+    def insert(document):
+        if documents:
+            raise DuplicateKeyError("duplicate save key")
+        document["_id"] = ObjectId()
+        documents.append(document.copy())
+        if lost_response:
+            raise ServerSelectionTimeoutError("write result was lost")
+        return MagicMock(inserted_id=document["_id"])
+
+    store.insert_one.side_effect = insert
+    store.find_one.side_effect = lambda _query: documents[0]
+    headers = {"Idempotency-Key": "3c4f707a-0c65-4cf2-8376-f002a7f429fe"}
+    first = client.post(URL, json=RECEIPT, headers=headers)
+    assert first.status_code == (503 if lost_response else 201)
+    retry = client.post(URL, json=RECEIPT, headers=headers)
+    assert retry.status_code == 200
+    assert retry.json["id"] == str(documents[0]["_id"])
+    assert retry.headers["Location"] == f"{URL}/{retry.json['id']}"
+    assert "_save_key" not in retry.json
+    assert len(documents) == 1
+    if not lost_response:
+        assert first.json == retry.json
+    conflict = client.post(URL, json={**RECEIPT, "total_cents": 1}, headers=headers)
+    assert conflict.status_code == 409
+    assert documents[0]["total_cents"] == RECEIPT["total_cents"]
+    store.create_index.assert_called_with("_save_key", unique=True, sparse=True)
+
+
+def test_save_rejects_invalid_retry_key(receipt_api):
+    """Invalid keys are rejected before any database operation."""
+    client, store = receipt_api
+    response = client.post(URL, json=RECEIPT, headers={"Idempotency-Key": "invalid"})
+    assert response.status_code == 400
+    store.create_index.assert_not_called()
+    store.insert_one.assert_not_called()

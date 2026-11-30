@@ -1,10 +1,11 @@
 """JSON receipt endpoints backed by a MongoDB collection."""
 
 from datetime import datetime, timezone
+from uuid import UUID
 from bson import ObjectId
 from flask import Blueprint, current_app, jsonify, request, url_for
 from pymongo import ReturnDocument
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
 from receipt_model import CATEGORIES, valid_date, validate_receipt
 
@@ -54,7 +55,11 @@ def serialize(document):
     """Expose a string id without mutating the stored MongoDB document."""
     return {
         "id": str(document["_id"]),
-        **{key: value for key, value in document.items() if key != "_id"},
+        **{
+            key: value
+            for key, value in document.items()
+            if key not in {"_id", "_save_key"}
+        },
     }
 
 
@@ -67,16 +72,38 @@ def object_id(value):
 
 @api.post("")
 def save_receipt():
-    """Save reviewed receipt data and return its new resource location."""
+    """Save reviewed data, returning the same receipt for a retried operation."""
     request.max_content_length = 65_536
-    document = validate_receipt(request.get_json())
+    fields = validate_receipt(request.get_json())
+    document = fields.copy()
+    key = request.headers.get("Idempotency-Key")
+    if key is not None:
+        key = str(UUID(key))
+        # The unique index also protects simultaneous retries on different workers.
+        collection().create_index("_save_key", unique=True, sparse=True)
+        document["_save_key"] = key
     document["created_at"] = document["updated_at"] = timestamp()
-    result = collection().insert_one(document)
-    document["_id"] = result.inserted_id
+    status = 201
+    try:
+        result = collection().insert_one(document)
+        document["_id"] = result.inserted_id
+    except DuplicateKeyError:
+        if key is None:
+            raise
+        existing = collection().find_one({"_save_key": key})
+        if existing is None:
+            raise
+        if any(existing.get(field) != value for field, value in fields.items()):
+            return (
+                jsonify(error="This save key was already used for other details."),
+                409,
+            )
+        document = existing
+        status = 200
     response = jsonify(serialize(document))
-    response.status_code = 201
+    response.status_code = status
     response.headers["Location"] = url_for(
-        "receipts.get_receipt", receipt_id=str(result.inserted_id)
+        "receipts.get_receipt", receipt_id=str(document["_id"])
     )
     return response
 
