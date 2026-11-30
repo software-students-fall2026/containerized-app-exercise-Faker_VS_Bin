@@ -11,7 +11,8 @@ RUN python -m pip install --no-cache-dir pipenv==2024.4.1 \
 
 FROM dependencies AS test
 
-RUN pipenv sync --dev
+RUN pipenv sync --dev \
+    && pipenv run python -m playwright install --with-deps --only-shell chromium
 COPY app.py receipt_api.py receipt_model.py pyproject.toml ./
 COPY templates/ ./templates/
 COPY static/ ./static/

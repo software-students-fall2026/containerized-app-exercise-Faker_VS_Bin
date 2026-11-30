@@ -21,6 +21,8 @@ function clearPreview() {
     URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
+
+  renderSaveState();
 }
 
 function resetSelection(text = "") {

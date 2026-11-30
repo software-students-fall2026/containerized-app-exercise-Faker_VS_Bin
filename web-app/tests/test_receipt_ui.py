@@ -9,7 +9,6 @@ from werkzeug.serving import make_server
 
 from app import app
 
-
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1Pe"
     "AAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
@@ -114,13 +113,11 @@ def test_repeated_submissions_send_once(page, app_url):
     calls = capture_saves(page, [(201, {"id": "receipt-1"})])
     open_receipt(page, app_url)
 
-    page.evaluate(
-        """() => {
+    page.evaluate("""() => {
             const form = document.querySelector("#receipt-review");
             form.requestSubmit();
             form.requestSubmit();
-        }"""
-    )
+        }""")
 
     expect(page.locator("#review-message")).to_contain_text("Expense saved")
     assert len(calls) == 1
