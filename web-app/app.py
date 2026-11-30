@@ -46,7 +46,7 @@ def spending_summary_rows(receipts, selected_month=""):
         category_totals[category] = category_totals.get(category, 0) + amount
 
     monthly_rows = [
-        {"month": month, "amount": format_dollars(amount)}
+        {"month": month, "amount": format_dollars(amount), "total_cents": amount}
         for month, amount in sorted(monthly_totals.items())
     ]
     category_rows = [

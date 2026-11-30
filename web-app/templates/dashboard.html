@@ -26,6 +26,19 @@
       text-align: left;
     }
 
+    .monthly-bar {
+      width: clamp(3rem, 22vw, 12rem);
+      height: 0.65rem;
+      overflow: hidden;
+      border-radius: 0.35rem;
+      background: #e5e7eb;
+    }
+
+    .monthly-bar-fill {
+      height: 100%;
+      background: #2563eb;
+    }
+
     .category-chart {
       max-width: 28rem;
       list-style: none;
@@ -61,11 +74,13 @@
     {% if load_error %}
       <p role="alert">{{ load_error }}</p>
     {% elif monthly_totals %}
+      {% set monthly_max = (monthly_totals | map(attribute="total_cents") | max) or 1 %}
       <table>
         <thead>
           <tr>
             <th scope="col">Month</th>
             <th scope="col">Total spent</th>
+            <th scope="col">Relative spending</th>
           </tr>
         </thead>
         <tbody>
@@ -73,6 +88,12 @@
             <tr>
               <td>{{ row.month }}</td>
               <td>${{ row.amount }}</td>
+              <td>
+                {% set bar_width = ((row.total_cents / monthly_max) * 100) | round(1) %}
+                <div class="monthly-bar" aria-hidden="true">
+                  <div class="monthly-bar-fill" style="width: {{ bar_width }}%"></div>
+                </div>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
