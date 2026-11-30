@@ -53,6 +53,9 @@
   <main>
     <h1>Expense Dashboard</h1>
     <p><a href="{{ url_for('upload_receipt') }}">Back to receipt upload</a></p>
+    {% if monthly_totals %}
+      <p><a href="{{ url_for('download_monthly_spending') }}">Download monthly spending CSV</a></p>
+    {% endif %}
 
     <h2>Monthly spending</h2>
     {% if load_error %}
