@@ -1,9 +1,11 @@
 """Receipt upload, OCR forwarding, and expense dashboard."""
 
+import csv
 import os
+from io import StringIO
 
 import requests
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
@@ -85,6 +87,29 @@ def create_app(config=None, collection=None):
     def upload_receipt():
         """Render the existing receipt upload and preview page."""
         return render_template("upload.html")
+
+    @application.get("/dashboard/monthly.csv")
+    def download_monthly_spending():
+        """Download the monthly spending totals as a CSV file."""
+        try:
+            receipts = application.extensions["receipts"].find(
+                {}, {"_id": 0, "date": 1, "total_cents": 1}
+            )
+            monthly_rows, _ = spending_summary_rows(receipts)
+        except PyMongoError:
+            return jsonify(error="Could not load receipts. Please try again."), 503
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["month", "total_usd"])
+        for row in monthly_rows:
+            writer.writerow([row["month"], row["amount"]])
+
+        return Response(
+            output.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="monthly-spending.csv"'},
+        )
 
     @application.errorhandler(413)
     def image_too_large(_error):
