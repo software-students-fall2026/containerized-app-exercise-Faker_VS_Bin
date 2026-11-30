@@ -48,11 +48,51 @@
       height: 1rem;
     }
   </style>
+    <script
+    src="{{ url_for('static', filename='receipts.js') }}"
+    defer>
+  </script>
 </head>
 <body>
   <main>
     <h1>Expense Dashboard</h1>
     <p><a href="{{ url_for('upload_receipt') }}">Back to receipt upload</a></p>
+        <section aria-labelledby="history-heading">
+      <h2 id="history-heading">Saved receipts</h2>
+
+      <label for="history-category">Category</label>
+      <select id="history-category">
+        <option value="">All categories</option>
+        <option value="food">Food</option>
+        <option value="transport">Transport</option>
+        <option value="shopping">Shopping</option>
+        <option value="other">Other</option>
+      </select>
+
+      <button id="history-refresh" type="button">Refresh</button>
+
+      <p id="history-message" role="status" aria-live="polite"></p>
+
+      <table id="history-table" hidden>
+        <caption>Saved receipt details</caption>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Merchant</th>
+            <th scope="col">Category</th>
+            <th scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+
+      <p id="history-range"></p>
+
+      <nav aria-label="Saved receipt pages">
+        <button id="history-prev" type="button" disabled>Previous</button>
+        <button id="history-next" type="button" disabled>Next</button>
+      </nav>
+    </section>
 
     <h2>Monthly spending</h2>
     {% if load_error %}
