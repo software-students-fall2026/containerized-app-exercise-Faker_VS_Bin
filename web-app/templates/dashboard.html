@@ -78,8 +78,26 @@
       <p>No saved receipts yet.</p>
     {% endif %}
 
-    {% if category_totals %}
+    {% if not load_error and (monthly_totals or selected_month) %}
       <h2>Spending by category</h2>
+      <form action="{{ url_for('expense_dashboard') }}" method="get">
+        <label for="spending-month">Month</label>
+        <select id="spending-month" name="month">
+          <option value="">All months</option>
+          {% for row in monthly_totals %}
+            <option value="{{ row.month }}"{% if row.month == selected_month %} selected{% endif %}>
+              {{ row.month }}
+            </option>
+          {% endfor %}
+          {% if selected_month and not category_totals %}
+            <option value="{{ selected_month }}" selected>{{ selected_month }}</option>
+          {% endif %}
+        </select>
+        <button type="submit">Apply</button>
+      </form>
+    {% endif %}
+
+    {% if category_totals %}
       {% set chart_max = category_totals[0].total_cents or 1 %}
       <ul class="category-chart" role="list">
         {% for row in category_totals %}
@@ -92,6 +110,8 @@
           </li>
         {% endfor %}
       </ul>
+    {% elif selected_month and not load_error %}
+      <p>No saved receipts for {{ selected_month }}.</p>
     {% endif %}
   </main>
 </body>
