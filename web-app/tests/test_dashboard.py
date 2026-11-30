@@ -101,3 +101,22 @@ def test_dashboard_shows_zero_spending():
     html = response.get_data(as_text=True)
     assert "<span>$0.00</span>" in html
     assert '<meter min="0" max="1" value="0"' in html
+    assert 'class="monthly-bar-fill" style="width: 0.0%"' in html
+
+
+def test_dashboard_monthly_bars_use_largest_month_as_scale():
+    """Compare each month's spending with the highest monthly total."""
+    collection = Mock()
+    collection.find.return_value = [
+        {"date": "2026-12-08", "total_cents": 2000},
+        {"date": "2026-11-02", "total_cents": 200},
+        {"date": "2026-11-17", "total_cents": 300},
+    ]
+    client = create_app({"TESTING": True}, collection=collection).test_client()
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    pattern = r'class="monthly-bar-fill" style="width: ([0-9.]+)%"'
+    assert re.findall(pattern, html) == ["25.0", "100.0"]
