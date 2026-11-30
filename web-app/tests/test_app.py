@@ -6,6 +6,7 @@ import pytest
 from flask import url_for
 
 from app import app as receipt_app
+from tests.helpers import signed_in_client
 
 
 @pytest.fixture(name="app")
@@ -13,6 +14,12 @@ def app_fixture(monkeypatch):
     """Enable testing and restore the original configuration after each test."""
     monkeypatch.setitem(receipt_app.config, "TESTING", True)
     return receipt_app
+
+
+@pytest.fixture(name="client")
+def client_fixture(app):
+    """Exercise private pages through an authenticated session."""
+    return signed_in_client(app)
 
 
 def test_receipt_page(client):

@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 
@@ -19,7 +21,7 @@ def test_scan_accepts_uploads_above_old_json_limit(size):
         upstream = send.return_value.__enter__.return_value
         upstream.status_code = 200
         upstream.json.return_value = payload
-        response = application.test_client().post(
+        response = signed_in_client(application).post(
             "/api/receipts/scan", data=image, content_type="image/png"
         )
         assert response.status_code == 200
@@ -33,7 +35,7 @@ def test_scan_rejects_upload_above_five_megabytes():
     """An oversized request returns the existing JSON error without OCR work."""
     application = create_app({"TESTING": True}, collection=object())
     with patch("app.requests.post") as send:
-        response = application.test_client().post(
+        response = signed_in_client(application).post(
             "/api/receipts/scan", data=b"x" * 5_000_001, content_type="image/jpeg"
         )
         assert response.status_code == 413

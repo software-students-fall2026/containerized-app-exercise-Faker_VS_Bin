@@ -1,6 +1,8 @@
 """Check MongoDB configuration and reviewed receipt validation."""
 
 import pytest
+from tests.helpers import signed_in_client
+
 from app import app, create_app
 from receipt_model import validate_receipt, valid_date
 
@@ -13,10 +15,10 @@ def receipt_fixture():
 
 def test_existing_page():
     """Keep the upload page and static script available."""
-    response = app.test_client().get("/")
+    response = signed_in_client(app).get("/")
     assert response.status_code == 200
     assert b"Upload a receipt" in response.data
-    assert app.test_client().get("/static/upload.js").status_code == 200
+    assert signed_in_client(app).get("/static/upload.js").status_code == 200
 
 
 def test_database_configuration(monkeypatch):
@@ -26,7 +28,7 @@ def test_database_configuration(monkeypatch):
     configured = create_app()
     assert configured.config["MONGO_URI"] == "mongodb://127.0.0.1:27187"
     assert configured.extensions["receipts"].full_name == "foundation_test.receipts"
-    assert configured.test_client().get("/").status_code == 200
+    assert signed_in_client(configured).get("/").status_code == 200
     configured.extensions["mongo_client"].close()
 
 

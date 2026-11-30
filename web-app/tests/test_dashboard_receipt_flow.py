@@ -7,6 +7,8 @@ from unittest.mock import Mock
 import pytest
 from bson import ObjectId
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 
@@ -37,7 +39,7 @@ def dashboard_client_fixture():
     collection.delete_one.side_effect = delete_receipt
     collection.find.side_effect = lambda _query, _projection: list(documents.values())
 
-    return create_app({"TESTING": True}, collection=collection).test_client()
+    return signed_in_client(create_app({"TESTING": True}, collection=collection))
 
 
 def save_receipt(client, merchant, date, total_cents, category):

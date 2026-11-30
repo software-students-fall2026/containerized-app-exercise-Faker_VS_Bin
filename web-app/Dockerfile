@@ -17,7 +17,7 @@ RUN apt-get update \
     && pipenv run python -m playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
-COPY app.py receipt_api.py receipt_model.py pyproject.toml ./
+COPY app.py auth.py receipt_api.py receipt_model.py pyproject.toml ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 COPY tests/ ./tests/
@@ -33,7 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY --from=dependencies /app/.venv /app/.venv
-COPY app.py receipt_api.py receipt_model.py ./
+COPY app.py auth.py receipt_api.py receipt_model.py ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 

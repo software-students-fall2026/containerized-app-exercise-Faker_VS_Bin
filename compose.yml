@@ -6,6 +6,8 @@ services:
     environment:
       OCR_URL: http://ocr:8001/ocr
       MONGO_URI: mongodb://mongodb:27017
+      SECRET_KEY: ${SECRET_KEY:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     depends_on:
       ocr:
         condition: service_started

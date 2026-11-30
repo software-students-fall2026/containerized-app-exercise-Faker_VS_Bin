@@ -2,7 +2,9 @@
 
 import csv
 import os
+from datetime import timedelta
 from io import StringIO
+from secrets import token_hex
 
 import requests
 from flask import Flask, Response, jsonify, render_template, request
@@ -11,6 +13,7 @@ from pymongo.errors import PyMongoError
 
 from receipt_api import api
 from receipt_model import CATEGORIES, valid_date
+from auth import auth, owner_filter
 
 
 def format_dollars(total_cents):
@@ -63,7 +66,7 @@ def spending_summary_rows(receipts, selected_month=""):
     return monthly_rows, category_rows
 
 
-def create_app(config=None, collection=None):
+def create_app(config=None, collection=None, users=None):
     """Build an app and configure its receipt collection."""
     application = Flask(__name__)
     application.config.from_mapping(
@@ -71,9 +74,14 @@ def create_app(config=None, collection=None):
         MONGO_DB=os.environ.get("MONGO_DB", "receipt_tracker"),
         MAX_CONTENT_LENGTH=5_000_000,
         OCR_URL=os.environ.get("OCR_URL", "http://127.0.0.1:8001/ocr"),
+        SECRET_KEY=os.environ.get("SECRET_KEY") or token_hex(32),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE") == "true",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=7),
     )
     application.config.update(config or {})
-    if collection is None:
+    if collection is None or users is None:
         mongo = MongoClient(
             application.config["MONGO_URI"],
             serverSelectionTimeoutMS=3000,
@@ -82,9 +90,15 @@ def create_app(config=None, collection=None):
             connect=False,
         )
         application.extensions["mongo_client"] = mongo
-        collection = mongo[application.config["MONGO_DB"]]["receipts"]
+        database = mongo[application.config["MONGO_DB"]]
+        if collection is None:
+            collection = database["receipts"]
+        if users is None:
+            users = database["users"]
     application.extensions["receipts"] = collection
+    application.extensions["users"] = users
     application.register_blueprint(api)
+    application.register_blueprint(auth)
 
     @application.get("/")
     def upload_receipt():
@@ -96,7 +110,7 @@ def create_app(config=None, collection=None):
         """Download the monthly spending totals as a CSV file."""
         try:
             receipts = application.extensions["receipts"].find(
-                {}, {"_id": 0, "date": 1, "total_cents": 1}
+                owner_filter(), {"_id": 0, "date": 1, "total_cents": 1}
             )
             monthly_rows, _ = spending_summary_rows(receipts)
         except PyMongoError:
@@ -169,7 +183,7 @@ def create_app(config=None, collection=None):
 
         try:
             receipts = application.extensions["receipts"].find(
-                {}, {"_id": 0, "date": 1, "total_cents": 1, "category": 1}
+                owner_filter(), {"_id": 0, "date": 1, "total_cents": 1, "category": 1}
             )
             monthly_rows, category_rows = spending_summary_rows(
                 receipts, selected_month

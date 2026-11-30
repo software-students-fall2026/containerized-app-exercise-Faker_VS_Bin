@@ -7,6 +7,8 @@ import pytest
 from bson.int64 import Int64
 from pymongo.errors import PyMongoError
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 
@@ -19,7 +21,7 @@ def test_reports_keep_exact_totals_for_the_same_month_in_different_years():
         {"date": "2026-11-01", "total_cents": 25},
         {"date": "2025-11-01", "total_cents": 1},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     dashboard = client.get("/dashboard")
     assert dashboard.status_code == 200
@@ -48,7 +50,7 @@ def test_dashboard_skips_invalid_amounts_in_stored_receipts(bad_amount):
         {"date": "2026-11-01", "total_cents": 515, "category": "food"},
         {"date": "2026-11-02", "total_cents": bad_amount, "category": "shopping"},
     ]
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     dashboard = client.get("/dashboard")
 
@@ -70,7 +72,7 @@ def test_reports_do_not_return_partial_totals_on_cursor_failure(path):
     """Return a service error if MongoDB stops partway through a report."""
     collection = Mock()
     collection.find.return_value = interrupted_receipts()
-    client = create_app({"TESTING": True}, collection=collection).test_client()
+    client = signed_in_client(create_app({"TESTING": True}, collection=collection))
 
     response = client.get(path)
 

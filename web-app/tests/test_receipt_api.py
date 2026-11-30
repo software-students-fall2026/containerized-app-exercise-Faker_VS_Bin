@@ -6,6 +6,8 @@ from bson import ObjectId
 import pytest
 from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 
+from tests.helpers import signed_in_client
+
 from app import create_app
 
 RECEIPT = {"merchant": "Corner Deli", "date": "2026-11-25", "total_cents": 1875}
@@ -17,7 +19,7 @@ def receipt_api_fixture():
     """Supply an isolated collection and a Flask client."""
     collection = MagicMock()
     return (
-        create_app({"TESTING": True}, collection=collection).test_client(),
+        signed_in_client(create_app({"TESTING": True}, collection=collection)),
         collection,
     )
 
@@ -40,7 +42,9 @@ def test_create_and_retrieve(receipt_api):
     fetched = client.get(response.headers["Location"])
     assert fetched.status_code == 200
     assert fetched.json == response.json
-    collection.find_one.assert_called_once_with({"_id": identifier})
+    collection.find_one.assert_called_once_with(
+        {"_id": identifier, "owner_id": "tester"}
+    )
 
 
 def test_list_filters(receipt_api):
@@ -60,7 +64,11 @@ def test_list_filters(receipt_api):
     assert response.json["limit"] == 2
     assert response.json["offset"] == 1
     collection.find.assert_called_once_with(
-        {"category": "food", "date": {"$gte": "2026-11-01", "$lte": "2026-11-30"}}
+        {
+            "owner_id": "tester",
+            "category": "food",
+            "date": {"$gte": "2026-11-01", "$lte": "2026-11-30"},
+        }
     )
     cursor.sort.assert_called_once_with([("date", -1), ("_id", -1)])
     cursor.sort.return_value.skip.assert_called_once_with(1)
@@ -131,7 +139,7 @@ def test_patch_updates_only_supplied_fields(receipt_api):
     response = client.patch(f"{URL}/{identifier}", json={"merchant": "  Updated  "})
     assert response.status_code == 200
     selector, changes = collection.find_one_and_update.call_args.args
-    assert selector == {"_id": identifier}
+    assert selector == {"_id": identifier, "owner_id": "tester"}
     assert set(changes["$set"]) == {"merchant", "updated_at"}
     assert response.json["merchant"] == "Updated"
     assert response.json["total_cents"] == 1875
@@ -178,7 +186,9 @@ def test_delete_receipt(receipt_api):
     response = client.delete(f"{URL}/{identifier}")
     assert response.status_code == 204
     assert response.data == b""
-    collection.delete_one.assert_called_once_with({"_id": identifier})
+    collection.delete_one.assert_called_once_with(
+        {"_id": identifier, "owner_id": "tester"}
+    )
 
 
 @pytest.mark.parametrize("lost_response", [False, True])
