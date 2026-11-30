@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from wsgiref.util import setup_testing_defaults
 
 import pytest
+from pymongo.errors import ServerSelectionTimeoutError
 
 from receipts.api import MAX_IMAGE_BYTES, application, main
 from receipts.ocr import (
@@ -112,6 +113,7 @@ def test_jpeg_at_exact_limit():
         (EngineUnavailable("Missing binary"), 503),
         (ScanTimeout("Scan timed out"), 504),
         (OSError("local details"), 500),
+        (ServerSelectionTimeoutError("private hostname"), 503),
     ],
 )
 def test_scanner_failure_cleans_up(error, expected):
@@ -121,6 +123,7 @@ def test_scanner_failure_cleans_up(error, expected):
     assert status == expected
     assert body["error"]
     assert "local details" not in body["error"]
+    assert "private hostname" not in body["error"]
     assert not scan.call_args.args[0].exists()
 
 

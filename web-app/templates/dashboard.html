@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Expense Dashboard</title>
+
   <style>
     body {
       font-family: system-ui, sans-serif;
@@ -24,6 +25,19 @@
       padding: 0.5rem 0.75rem;
       border-bottom: 1px solid #ddd;
       text-align: left;
+    }
+
+    .monthly-bar {
+      width: clamp(3rem, 22vw, 12rem);
+      height: 0.65rem;
+      overflow: hidden;
+      border-radius: 0.35rem;
+      background: #e5e7eb;
+    }
+
+    .monthly-bar-fill {
+      height: 100%;
+      background: #2563eb;
     }
 
     .category-chart {
@@ -48,7 +62,8 @@
       height: 1rem;
     }
   </style>
-    <script
+
+  <script
     src="{{ url_for('static', filename='receipts.js') }}"
     defer>
   </script>
@@ -56,8 +71,12 @@
 <body>
   <main>
     <h1>Expense Dashboard</h1>
-    <p><a href="{{ url_for('upload_receipt') }}">Back to receipt upload</a></p>
-        <section aria-labelledby="history-heading">
+
+    <p>
+      <a href="{{ url_for('upload_receipt') }}">Back to receipt upload</a>
+    </p>
+
+    <section aria-labelledby="history-heading">
       <h2 id="history-heading">Saved receipts</h2>
 
       <label for="history-category">Category</label>
@@ -94,15 +113,23 @@
       </nav>
     </section>
 
+    {% if monthly_totals %}
+      <p><a href="{{ url_for('download_monthly_spending') }}">Download monthly spending CSV</a></p>
+    {% endif %}
+
     <h2>Monthly spending</h2>
+
     {% if load_error %}
       <p role="alert">{{ load_error }}</p>
     {% elif monthly_totals %}
+      {% set monthly_max = (monthly_totals | map(attribute="total_cents") | max) or 1 %}
+
       <table>
         <thead>
           <tr>
             <th scope="col">Month</th>
             <th scope="col">Total spent</th>
+            <th scope="col">Relative spending</th>
           </tr>
         </thead>
         <tbody>
@@ -110,6 +137,12 @@
             <tr>
               <td>{{ row.month }}</td>
               <td>${{ row.amount }}</td>
+              <td>
+                {% set bar_width = ((row.total_cents / monthly_max) * 100) | round(1) %}
+                <div class="monthly-bar" aria-hidden="true">
+                  <div class="monthly-bar-fill" style="width: {{ bar_width }}%"></div>
+                </div>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
@@ -118,9 +151,32 @@
       <p>No saved receipts yet.</p>
     {% endif %}
 
-    {% if category_totals %}
+    {% if not load_error and (monthly_totals or selected_month) %}
       <h2>Spending by category</h2>
+
+      <form action="{{ url_for('expense_dashboard') }}" method="get">
+        <label for="spending-month">Month</label>
+        <select id="spending-month" name="month">
+          <option value="">All months</option>
+
+          {% for row in monthly_totals %}
+            <option value="{{ row.month }}"{% if row.month == selected_month %} selected{% endif %}>
+              {{ row.month }}
+            </option>
+          {% endfor %}
+
+          {% if selected_month and not category_totals %}
+            <option value="{{ selected_month }}" selected>{{ selected_month }}</option>
+          {% endif %}
+        </select>
+
+        <button type="submit">Apply</button>
+      </form>
+    {% endif %}
+
+    {% if category_totals %}
       {% set chart_max = category_totals[0].total_cents or 1 %}
+
       <ul class="category-chart" role="list">
         {% for row in category_totals %}
           <li>
@@ -132,6 +188,8 @@
           </li>
         {% endfor %}
       </ul>
+    {% elif selected_month and not load_error %}
+      <p>No saved receipts for {{ selected_month }}.</p>
     {% endif %}
   </main>
 </body>

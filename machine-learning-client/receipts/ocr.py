@@ -9,8 +9,10 @@ import sys
 from tempfile import TemporaryFile
 
 from PIL import ExifTags, Image, ImageOps
+from pymongo.errors import PyMongoError
 
 from receipts.parser import parse_receipt
+from receipts.storage import save_scan
 
 
 class ReceiptOCRError(Exception):
@@ -91,7 +93,9 @@ def extract_text(image_path: str | Path) -> str:
 def scan_receipt(image_path: str | Path) -> dict[str, str | int | None]:
     """Return recognized text alongside the existing parser's review fields."""
     text = extract_text(image_path)
-    return {"raw_text": text, **parse_receipt(text)}
+    result = {"raw_text": text, **parse_receipt(text)}
+    save_scan(result)
+    return result
 
 
 def main() -> int:
@@ -101,6 +105,11 @@ def main() -> int:
     args = cli.parse_args()
     try:
         result = scan_receipt(args.image)
+    except PyMongoError:
+        print(
+            "Could not save the scan. Check the database connection.", file=sys.stderr
+        )
+        return 1
     except (OSError, ReceiptOCRError) as exc:
         print(exc, file=sys.stderr)
         return 1

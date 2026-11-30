@@ -44,6 +44,12 @@ The web app calls `http://ocr:8001/ocr` through `OCR_URL` and connects to
 `mongodb://mongodb:27017` through `MONGO_URI`. Both connections run on the
 Compose network. Stop the stack with `docker compose down`.
 
+OCR also connects through `MONGO_URI` and stores recognized text, extracted
+fields, and a UTC scan timestamp in `receipt_tracker.ocr_scans`. These scans
+are separate from reviewed expenses in `receipts` and do not affect dashboard
+totals. Both services use `receipt_tracker` unless `MONGO_DB` is configured.
+If a configured database cannot save a scan, OCR reports an error.
+
 ## Run MongoDB with Docker Compose
 
 With Docker running, execute from the repository root:
@@ -144,6 +150,30 @@ The frontend should convert dollar inputs to integer cents before submission.
 Use `POST /api/receipts` to save a reviewed receipt, `GET /api/receipts` to list
 saved receipts, and `GET /api/receipts/<id>` to retrieve a single receipt.
 
+### Update or delete a saved receipt
+
+Start the services with Docker Compose, then copy the `id` from the response
+when you create a receipt or from an entry returned by `GET /api/receipts`.
+Use a test receipt for this example. Set `WEB_URL` to match your `WEB_PORT` if
+you changed it.
+
+```sh
+WEB_URL=http://localhost:8000
+RECEIPT_ID=replace-with-your-test-receipt-id
+
+curl -fsS -i -X PATCH "$WEB_URL/api/receipts/$RECEIPT_ID" \
+  -H 'Content-Type: application/json' \
+  --data '{"total_cents":2050}'
+
+curl -fsS -i -X DELETE "$WEB_URL/api/receipts/$RECEIPT_ID"
+```
+
+`PATCH` applies the supplied fields and returns the updated receipt with
+`200 OK`. Refresh the dashboard after updating the receipt to see the new
+total. `DELETE` removes the saved expense and returns `204 No Content`.
+Both endpoints return `400 Bad Request` for a malformed ID or
+`404 Not Found` if the ID is valid but the receipt does not exist.
+
 ## Demo the expense dashboard
 
 Start the services using the Docker Compose instructions above. Then save two
@@ -212,6 +242,13 @@ The mounted files must be readable by the container's non-root user. Run
 `docker run --rm receipt-ocr --help` for usage. Invalid or unreadable images
 produce an error on stderr and a nonzero exit code. Successful scans print JSON
 to stdout. The client processes one image and exits.
+
+Standalone OCR prints JSON without storing data when `MONGO_URI` is unset.
+To run the CLI with storage using the Compose database:
+
+```sh
+docker compose run --rm --entrypoint python ocr -m receipts.ocr samples/corner-deli.png
+```
 
 ## Test the OCR client
 

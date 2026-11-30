@@ -101,3 +101,72 @@ def test_dashboard_shows_zero_spending():
     html = response.get_data(as_text=True)
     assert "<span>$0.00</span>" in html
     assert '<meter min="0" max="1" value="0"' in html
+    assert 'class="monthly-bar-fill" style="width: 0.0%"' in html
+
+
+def test_dashboard_filters_category_chart_by_month():
+    """Keep every month in the table and show categories for the selected month."""
+    collection = Mock()
+    collection.find.return_value = [
+        {"date": "2026-11-02", "total_cents": 1240, "category": "food"},
+        {"date": "2026-12-01", "total_cents": 760, "category": "transport"},
+    ]
+    client = create_app({"TESTING": True}, collection=collection).test_client()
+
+    response = client.get("/dashboard?month=2026-11")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    months = re.findall(r"<td>([^<]+)</td>\s*<td>([^<]+)</td>", html)
+    categories = re.findall(r"<span>([^<]+)</span>\s*<span>([^<]+)</span>", html)
+    assert months == [("2026-11", "$12.40"), ("2026-12", "$7.60")]
+    assert categories == [("Food", "$12.40")]
+    assert '<option value="2026-11" selected>' in html
+
+
+def test_dashboard_filter_shows_empty_month():
+    """Explain an empty selection while keeping the monthly history visible."""
+    collection = Mock()
+    collection.find.return_value = [
+        {"date": "2026-11-02", "total_cents": 1240, "category": "food"},
+    ]
+    client = create_app({"TESTING": True}, collection=collection).test_client()
+
+    response = client.get("/dashboard?month=2027-01")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "No saved receipts for 2027-01." in html
+    assert '<option value="2027-01" selected>' in html
+    assert "<td>2026-11</td>" in html
+    assert "<meter " not in html
+
+
+def test_dashboard_rejects_invalid_month():
+    """Reject an invalid calendar month before querying MongoDB."""
+    collection = Mock()
+    client = create_app({"TESTING": True}, collection=collection).test_client()
+
+    response = client.get("/dashboard?month=2026-13")
+
+    assert response.status_code == 400
+    assert "Choose a month in YYYY-MM format." in response.get_data(as_text=True)
+    collection.find.assert_not_called()
+
+
+def test_dashboard_monthly_bars_use_largest_month_as_scale():
+    """Compare each month's spending with the highest monthly total."""
+    collection = Mock()
+    collection.find.return_value = [
+        {"date": "2026-12-08", "total_cents": 2000},
+        {"date": "2026-11-02", "total_cents": 200},
+        {"date": "2026-11-17", "total_cents": 300},
+    ]
+    client = create_app({"TESTING": True}, collection=collection).test_client()
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    pattern = r'class="monthly-bar-fill" style="width: ([0-9.]+)%"'
+    assert re.findall(pattern, html) == ["25.0", "100.0"]
