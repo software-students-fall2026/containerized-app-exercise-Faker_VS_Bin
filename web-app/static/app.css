@@ -1,0 +1,62 @@
+:root {
+  --ink: #0f172a; --muted: #475569; --blue: #1e40af;
+  --line: #dbe2ea; --paper: #f5f7fb;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { width: min(64rem, calc(100% - 2rem)); margin: 2rem auto; padding: 2rem; background: white; border: 1px solid var(--line); border-radius: .75rem; }
+h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.2; letter-spacing: -.025em; }
+h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+main > h2, section { margin-top: 2rem; }
+p { margin: .75rem 0; overflow-wrap: anywhere; }
+a { color: var(--blue); text-underline-offset: .2em; }
+.intro, #file-help, caption, #history-range { color: var(--muted); }
+.page-nav { display: flex; gap: .5rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.page-nav a { padding: .5rem .875rem; border-radius: .375rem; text-decoration: none; }
+.page-nav a[aria-current] { background: #eff6ff; font-weight: 650; }
+.receipt-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; margin-top: 2rem; }
+.receipt-layout > * { min-width: 0; margin: 0; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+.fields label { display: grid; gap: .375rem; }
+.wide { grid-column: 1 / -1; }
+label { font-size: .875rem; font-weight: 600; }
+input, select, button { font: inherit; font-size: 1rem; min-height: 2.75rem; border: 1px solid #7c899c; border-radius: .375rem; }
+input, select { width: 100%; min-width: 0; padding: .5rem .625rem; color: var(--ink); background: white; }
+input[type="file"] { margin-top: .5rem; padding: .5rem; font-size: .875rem; }
+input[name="total"] { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+button { padding: .5rem 1rem; color: var(--ink); background: white; cursor: pointer; }
+button[type="submit"], #scan-receipt { border-color: var(--blue); color: white; background: var(--blue); }
+#save-receipt { width: 100%; }
+button:hover:not(:disabled), .page-nav a:hover { filter: brightness(.94); }
+button:disabled, input:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.actions, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.toolbar select { width: auto; max-width: 16rem; flex: 1; }
+[role="status"] { min-height: 1.5em; font-size: .875rem; }
+[role="alert"] { padding: .75rem; border-left: 3px solid #b91c1c; background: #fef2f2; color: #991b1b; }
+#preview { max-width: 100%; max-height: 28rem; margin-top: .5rem; border: 1px solid var(--line); border-radius: .375rem; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 1rem 0; font-size: .875rem; }
+th, td { padding: .75rem .625rem; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+th { color: var(--muted); background: var(--paper); font-weight: 600; }
+td { font-variant-numeric: tabular-nums; }
+caption { text-align: left; margin-bottom: .5rem; }
+#history-table th:last-child, #history-table td:last-child, table:not(#history-table) th:nth-child(2), table:not(#history-table) td:nth-child(2) { text-align: right; }
+.monthly-bar { width: 100%; height: .65rem; overflow: hidden; border-radius: 1rem; background: var(--line); }
+.monthly-bar-fill { height: 100%; background: var(--blue); }
+.category-chart { max-width: 32rem; padding: 0; list-style: none; }
+.category-chart li { margin: 1rem 0; }
+.category-label { display: flex; justify-content: space-between; gap: 1rem; }
+meter { display: block; width: 100%; height: .875rem; accent-color: var(--blue); }
+meter::-webkit-meter-optimum-value { background: var(--blue); }
+@media (max-width: 44rem) {
+  main { margin: .75rem auto; padding: 1.25rem; }
+  .page-nav { margin-bottom: 1.5rem; }
+  .receipt-layout { grid-template-columns: 1fr; gap: 2rem; }
+  .receipt-layout form { border-top: 1px solid var(--line); padding-top: 1.5rem; }
+  .fields { grid-template-columns: 1fr; }
+  .toolbar label { flex-basis: 100%; }
+  th, td { padding: .625rem .25rem; font-size: .8125rem; }
+  #history-table th:first-child { width: 29%; }
+  #history-table th:last-child { width: 18%; }
+}

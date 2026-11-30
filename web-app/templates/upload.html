@@ -5,27 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Receipt Scanner</title>
 
-  <style>
-    body {
-      font-family: system-ui, sans-serif;
-      max-width: 640px;
-      margin: 40px auto;
-      padding: 0 16px;
-    }
-
-    input, button {
-      font: inherit;
-    }
-
-    #preview {
-      max-width: 100%;
-      max-height: 600px;
-    }
-
-    #message {
-      min-height: 1.5em;
-    }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 
   <script
     src="{{ url_for('static', filename='upload.js') }}"
@@ -33,95 +13,60 @@
   </script>
 </head>
 <body>
-  <p><a href="{{ url_for('expense_dashboard') }}">View expense dashboard</a></p>
-  <form id="receipt-review">
-  <h2>Review receipt details</h2>
-
-  <p>
-    <label>
-      Merchant
-      <input name="merchant" type="text" maxlength="200" required>
-    </label>
-  </p>
-
-  <p>
-    <label>
-      Receipt date
-      <input name="date" type="date" required>
-    </label>
-  </p>
-
-  <p>
-    <label>
-      Subtotal ($)
-      <input name="subtotal" type="number" min="0" step="0.01">
-    </label>
-  </p>
-
-  <p>
-    <label>
-      Tax ($)
-      <input name="tax" type="number" min="0" step="0.01">
-    </label>
-  </p>
-
-  <p>
-    <label>
-      Total ($)
-      <input name="total" type="number" min="0" step="0.01" required>
-    </label>
-  </p>
-
-  <p>
-    <label>
-      Category
-      <select name="category">
-        <option value="">Choose a category</option>
-        <option value="food">Food</option>
-        <option value="transport">Transport</option>
-        <option value="shopping">Shopping</option>
-        <option value="other">Other</option>
-      </select>
-    </label>
-  </p>
-
-  <button id="save-receipt" type="submit" disabled>
-    Save expense
-  </button>
-  <p id="review-message" role="status"></p>
-</form>
   <main>
+    <nav class="page-nav" aria-label="Main navigation">
+      <a href="{{ url_for('upload_receipt') }}" aria-current="page">Scan receipt</a>
+      <a href="{{ url_for('expense_dashboard') }}">Dashboard</a>
+    </nav>
     <h1>Upload a receipt</h1>
+    <p class="intro">Scan your receipt, check the details, and save your expense.</p>
 
-    <p>
-      <label for="receipt-file">Choose a receipt image</label>
-    </p>
+    <div class="receipt-layout">
+      <section aria-labelledby="scan-heading">
+        <h2 id="scan-heading">1. Upload and scan</h2>
+        <label for="receipt-file">Receipt image</label>
+        <input id="receipt-file" type="file" accept="image/png,image/jpeg" aria-describedby="file-help message">
+        <p id="file-help">PNG or JPEG, up to 5 MB.</p>
+        <div class="actions">
+          <button id="scan-receipt" type="button" disabled>Scan receipt</button>
+          <button id="remove-receipt" type="button" disabled>Remove receipt</button>
+        </div>
+        <p id="message" role="status" aria-live="polite"></p>
+        <img id="preview" alt="Preview of your selected receipt" hidden>
+      </section>
 
-    <input
-      id="receipt-file"
-      type="file"
-      accept="image/png,image/jpeg"
-      aria-describedby="file-help message"
-    >
-
-    <p id="file-help">PNG or JPEG, up to 5 MB.</p>
-
-    <p id="message" role="status" aria-live="polite"></p>
-
-    <img
-      id="preview"
-      alt="Preview of your selected receipt"
-      hidden
-    >
-
-    <p>
-      <button id="remove-receipt" type="button" disabled>
-        Remove receipt
-      </button>
-      <button id="scan-receipt" type="button" disabled>
-        Scan receipt
-      </button>
-    </p>
+      <form id="receipt-review">
+        <h2>2. Review and save</h2>
+        <div class="fields">
+          <label class="wide">Merchant
+            <input name="merchant" type="text" maxlength="200" required>
+          </label>
+          <label>Receipt date
+            <input name="date" type="date" required>
+          </label>
+          <label>Category
+            <select name="category">
+              <option value="">Choose a category</option>
+              <option value="food">Food</option>
+              <option value="transport">Transport</option>
+              <option value="shopping">Shopping</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>Subtotal ($)
+            <input name="subtotal" type="number" min="0" step="0.01">
+          </label>
+          <label>Tax ($)
+            <input name="tax" type="number" min="0" step="0.01">
+          </label>
+          <label class="wide">Total ($)
+            <input name="total" type="number" min="0" step="0.01" required>
+          </label>
+        </div>
+        <button id="save-receipt" type="submit" disabled>Save expense</button>
+        <p id="review-message" role="status"></p>
+      </form>
+    </div>
   </main>
 </body>
 </html>
