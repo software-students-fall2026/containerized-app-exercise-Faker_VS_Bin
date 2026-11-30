@@ -16,6 +16,14 @@ API saves and retrieves reviewed receipts in MongoDB. The expense dashboard
 shows monthly spending totals and a breakdown by category.
 See the [assignment requirements](./instructions.md).
 
+## Team
+
+- [Yuyang](https://github.com/Yuyang-Ding1102) — Docker and infrastructure
+- [Ali](https://github.com/AliG119) — Frontend and receipt upload
+- [Yvonne](https://github.com/Lyvoj) — Dashboard and analytics
+- [Sirius](https://github.com/S1rius-Yang) — Backend APIs and database
+- [Zihan](https://github.com/Vent1Zzz) — OCR and receipt processing
+
 ## Run the receipt scanner with Docker Compose
 
 With Docker running, execute from the repository root:
@@ -135,6 +143,30 @@ The backend validates reviewed receipt objects with these field names. For examp
 The frontend should convert dollar inputs to integer cents before submission.
 Use `POST /api/receipts` to save a reviewed receipt, `GET /api/receipts` to list
 saved receipts, and `GET /api/receipts/<id>` to retrieve a single receipt.
+
+## Demo the expense dashboard
+
+Start the services using the Docker Compose instructions above. Then save two
+sample receipts through the API. If you configured a different `WEB_PORT`,
+use that port in both URLs.
+
+```sh
+curl -fsS -i http://localhost:8000/api/receipts \
+  -H "Content-Type: application/json" \
+  --data '{"merchant":"Demo Cafe","date":"2026-11-25","total_cents":1875,"category":"food"}'
+
+curl -fsS -i http://localhost:8000/api/receipts \
+  -H "Content-Type: application/json" \
+  --data '{"merchant":"Demo Transit","date":"2026-12-01","total_cents":725,"category":"transport"}'
+```
+
+Both requests should return `201 Created`. Open the
+[expense dashboard](http://localhost:8000/dashboard).
+
+If you started with an empty database, the monthly table should show $18.75 for
+November 2026 and $7.25 for December 2026. The category chart should show Food
+at $18.75 and Transport at $7.25. Running the commands again adds two more
+receipts to the totals.
 
 ## Run OCR with Docker
 
