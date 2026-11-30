@@ -33,6 +33,11 @@ amount alone on the next line. For example, "Sales tax (8.875%)" followed by
 accepted. Blank lines, page breaks and separate columns of labels or prices
 leave the pairing uncertain, so those split amounts are left for manual review.
 
+On restaurant receipts, "Total Paid" takes priority over "Total" and "Balance Due".
+For example, a receipt with a total of $18.75 and a printed payment of $21.75
+gives total_cents=2175. Suggested tips leave the total unchanged.
+Conflicting "Total Paid" amounts leave total_cents empty for review.
+
 For local tests, install Python 3.10 and Pipenv, then run from this directory:
 
     pipenv sync --dev
