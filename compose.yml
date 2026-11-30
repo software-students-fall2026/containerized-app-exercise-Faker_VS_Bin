@@ -14,6 +14,11 @@ services:
 
   ocr:
     build: ./machine-learning-client
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+    depends_on:
+      mongodb:
+        condition: service_healthy
     entrypoint: ["python", "-m", "receipts.api"]
     command: ["--host", "0.0.0.0", "--port", "8001"]
     stop_signal: SIGINT

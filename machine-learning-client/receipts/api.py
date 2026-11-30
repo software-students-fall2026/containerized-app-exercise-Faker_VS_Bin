@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from wsgiref.simple_server import make_server
 
+from pymongo.errors import PyMongoError
+
 from receipts.ocr import (
     IMAGE_SIGNATURES,
     EngineUnavailable,
@@ -66,10 +68,13 @@ def _scan_upload(environ):
             return HTTPStatus.OK, scan_receipt(image)
     except InvalidUpload as exc:
         return exc.status, {"error": str(exc)}
-    except EngineUnavailable:
-        return HTTPStatus.SERVICE_UNAVAILABLE, {
-            "error": "The OCR engine is unavailable."
-        }
+    except (EngineUnavailable, PyMongoError) as exc:
+        message = (
+            "The OCR engine is unavailable."
+            if isinstance(exc, EngineUnavailable)
+            else "Could not save the scan. Please try again."
+        )
+        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": message}
     except ScanTimeout as exc:
         return HTTPStatus.GATEWAY_TIMEOUT, {"error": str(exc)}
     except ReceiptOCRError as exc:

@@ -44,6 +44,12 @@ The web app calls `http://ocr:8001/ocr` through `OCR_URL` and connects to
 `mongodb://mongodb:27017` through `MONGO_URI`. Both connections run on the
 Compose network. Stop the stack with `docker compose down`.
 
+OCR also connects through `MONGO_URI` and stores recognized text, extracted
+fields, and a UTC scan timestamp in `receipt_tracker.ocr_scans`. These scans
+are separate from reviewed expenses in `receipts` and do not affect dashboard
+totals. Both services use `receipt_tracker` unless `MONGO_DB` is configured.
+If a configured database cannot save a scan, OCR reports an error.
+
 ## Run MongoDB with Docker Compose
 
 With Docker running, execute from the repository root:
@@ -212,6 +218,13 @@ The mounted files must be readable by the container's non-root user. Run
 `docker run --rm receipt-ocr --help` for usage. Invalid or unreadable images
 produce an error on stderr and a nonzero exit code. Successful scans print JSON
 to stdout. The client processes one image and exits.
+
+Standalone OCR prints JSON without storing data when `MONGO_URI` is unset.
+To run the CLI with storage using the Compose database:
+
+```sh
+docker compose run --rm --entrypoint python ocr -m receipts.ocr samples/corner-deli.png
+```
 
 ## Test the OCR client
 
