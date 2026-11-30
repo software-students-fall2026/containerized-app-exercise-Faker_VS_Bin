@@ -118,3 +118,57 @@ def test_deleted_receipt_is_removed_from_dashboard(dashboard_client):
     response = dashboard_client.get("/dashboard")
     assert response.status_code == 200
     assert b"No saved receipts yet." in response.data
+
+
+def monthly_csv_rows(client):
+    """Read the current monthly export through the Flask route."""
+    response = client.get("/dashboard/monthly.csv")
+    assert response.status_code == 200
+    return response.get_data(as_text=True).splitlines()
+
+
+def test_category_filter_keeps_full_monthly_csv(dashboard_client):
+    """The selected month narrows categories while the export keeps all months."""
+    save_receipt(dashboard_client, "Cafe", "2026-11-25", 1875, "food")
+    save_receipt(dashboard_client, "Transit", "2026-12-01", 725, "transport")
+
+    dashboard = dashboard_client.get("/dashboard", query_string={"month": "2026-11"})
+
+    assert dashboard.status_code == 200
+    page = dashboard.get_data(as_text=True)
+    assert "<span>Food</span>" in page
+    assert "<span>Transport</span>" not in page
+    assert 'href="/dashboard/monthly.csv"' in page
+    assert monthly_csv_rows(dashboard_client) == [
+        "month,total_usd",
+        "2026-11,18.75",
+        "2026-12,7.25",
+    ]
+
+
+def test_edited_receipt_moves_between_csv_months(dashboard_client):
+    """A date and amount edit updates both months in the next export."""
+    receipt = save_receipt(dashboard_client, "Cafe", "2026-11-25", 1875, "food")
+    save_receipt(dashboard_client, "Transit", "2026-11-26", 725, "transport")
+
+    assert monthly_csv_rows(dashboard_client) == ["month,total_usd", "2026-11,26.00"]
+
+    edit = dashboard_client.patch(
+        receipt, json={"date": "2026-12-01", "total_cents": 900}
+    )
+
+    assert edit.status_code == 200
+    assert monthly_csv_rows(dashboard_client) == [
+        "month,total_usd",
+        "2026-11,7.25",
+        "2026-12,9.00",
+    ]
+
+
+def test_deleting_last_receipt_clears_monthly_csv(dashboard_client):
+    """Remove the final month from the export after its only receipt is deleted."""
+    receipt = save_receipt(dashboard_client, "Transit", "2026-12-01", 725, "transport")
+
+    assert monthly_csv_rows(dashboard_client) == ["month,total_usd", "2026-12,7.25"]
+    assert dashboard_client.delete(receipt).status_code == 204
+    assert monthly_csv_rows(dashboard_client) == ["month,total_usd"]
