@@ -6,7 +6,7 @@ from receipts.dates import is_date_line, purchase_date
 
 _MONEY = r"(-?\d{1,3}(?:,\d{3})+\.\d{2}|-?\d+\.\d{2})"
 _TOTAL = re.compile(
-    rf"(grand total|total due|total|amount due|balance due)\s*:?\s*\$?\s*{_MONEY}",
+    rf"(grand total|total(?: due| paid)?|amount due|balance due)\s*:?\s*\$?\s*{_MONEY}",
     re.IGNORECASE,
 )
 _TAX = re.compile(
@@ -32,7 +32,7 @@ _ADDRESS_UNIT = re.compile(
 _HEADER_NOISE = re.compile(
     r"^(?:(?:sales |payment |purchase )?receipt|(?:tax )?invoice"
     r"|(?:merchant|customer|cardholder) copy|welcome(?: to)?)\s*[!:.]*$"
-    r"|^(?:sub[ -]?total|grand total|total(?: due)?|sales tax|tax|vat|amount due|balance due"
+    r"|^(?:sub[ -]?total|grand total|total(?: due| paid)?|sales tax|tax|vat|amount due|balance due"
     r"|cash|change)\s*(?:$|[:$(]|[-+]?\d)"
     r"|^(?:thank you\b|(?:tel|phone|fax)\b|www\.|https?://)"
     r"|^(?:date|time|cashier|register|server|table|order)\s*[:#]"
@@ -114,6 +114,7 @@ def parse_receipt(text: str) -> dict[str, str | int | None]:
         " ".join(line.split()) for line in text.replace("\f", "\n\n").splitlines()
     ]
     lines = [line for line in layout if line]
+    paid_totals = set()
     totals = set()
     balances = set()
     taxes = set()
@@ -122,11 +123,14 @@ def parse_receipt(text: str) -> dict[str, str | int | None]:
     for line in _summary_rows(summary):
         total = _TOTAL.fullmatch(line)
         if total:
-            label, amount = total.groups()
-            if label.lower() in {"amount due", "balance due"}:
-                balances.add(_cents(amount))
+            label = total.group(1).lower()
+            cents = _cents(total.group(2))
+            if label == "total paid":
+                paid_totals.add(cents)
+            elif label in {"amount due", "balance due"}:
+                balances.add(cents)
             else:
-                totals.add(_cents(amount))
+                totals.add(cents)
         tax = _TAX.fullmatch(line)
         if tax:
             taxes.add(_cents(tax.group(1)))
@@ -138,6 +142,6 @@ def parse_receipt(text: str) -> dict[str, str | int | None]:
         "merchant": _printed_merchant(lines),
         "date": purchase_date(lines),
         "subtotal_cents": _unambiguous(subtotals),
-        "total_cents": _unambiguous(totals or balances),
+        "total_cents": _unambiguous(paid_totals or totals or balances),
         "tax_cents": _unambiguous(taxes),
     }
