@@ -116,3 +116,66 @@ def test_database_error(receipt_api):
     response = client.get(URL)
     assert response.status_code == 503
     assert response.json == {"error": "Database unavailable. Please try again."}
+
+
+def test_patch_updates_only_supplied_fields(receipt_api):
+    """Return the updated receipt and preserve its other fields."""
+    client, collection = receipt_api
+    identifier = ObjectId()
+    old = {**RECEIPT, "_id": identifier, "created_at": "2026-11-25T00:00:00Z"}
+
+    def update(_selector, changes, **_options):
+        return {**old, **changes["$set"]}
+
+    collection.find_one_and_update.side_effect = update
+    response = client.patch(f"{URL}/{identifier}", json={"merchant": "  Updated  "})
+    assert response.status_code == 200
+    selector, changes = collection.find_one_and_update.call_args.args
+    assert selector == {"_id": identifier}
+    assert set(changes["$set"]) == {"merchant", "updated_at"}
+    assert response.json["merchant"] == "Updated"
+    assert response.json["total_cents"] == 1875
+    assert response.json["created_at"] == old["created_at"]
+    assert response.json["updated_at"].endswith("Z")
+
+
+@pytest.mark.parametrize("payload", [{}, {"id": "override"}, {"total_cents": -1}])
+def test_patch_rejects_invalid_fields(receipt_api, payload):
+    """Reject empty updates, read-only fields, and invalid amounts."""
+    client, collection = receipt_api
+    assert client.patch(f"{URL}/{ObjectId()}", json=payload).status_code == 400
+    collection.find_one_and_update.assert_not_called()
+
+
+def test_patch_enforces_json_limit(receipt_api):
+    """Reject oversized updates before accessing the database."""
+    client, collection = receipt_api
+    response = client.patch(f"{URL}/{ObjectId()}", json={"raw_text": "x" * 70_000})
+    assert response.status_code == 413
+    assert response.json == {"error": "Receipt JSON exceeds 64 KiB."}
+    collection.find_one_and_update.assert_not_called()
+
+
+def test_patch_and_delete_missing_receipt(receipt_api):
+    """Missing IDs report 404 and malformed IDs report 400."""
+    client, collection = receipt_api
+    collection.find_one_and_update.return_value = None
+    collection.delete_one.return_value.deleted_count = 0
+    assert client.patch(f"{URL}/invalid", json={"category": "food"}).status_code == 400
+    assert client.delete(f"{URL}/invalid").status_code == 400
+    collection.find_one_and_update.assert_not_called()
+    collection.delete_one.assert_not_called()
+    location = f"{URL}/{ObjectId()}"
+    assert client.patch(location, json={"category": "food"}).status_code == 404
+    assert client.delete(location).status_code == 404
+
+
+def test_delete_receipt(receipt_api):
+    """Delete the selected receipt and return an empty 204 response."""
+    client, collection = receipt_api
+    identifier = ObjectId()
+    collection.delete_one.return_value.deleted_count = 1
+    response = client.delete(f"{URL}/{identifier}")
+    assert response.status_code == 204
+    assert response.data == b""
+    collection.delete_one.assert_called_once_with({"_id": identifier})

@@ -5,17 +5,24 @@
 # Receipt Scanner & Expense Tracker
 
 This project scans receipts, lets users review the extracted information, and
-tracks spending. The current implementation includes a command-line OCR client
-and a Flask page for selecting receipt images, previewing them, and manually
-editing receipt details. The OCR client reads English-language PNG/JPEG receipts
-with Tesseract and returns recognized text, the purchase date, total, and tax.
-Amounts are integer cents; missing or conflicting fields are `null`.
+tracks spending. The OCR client uses Tesseract to read English-language PNG and
+JPEG receipts. It returns recognized text and fields such as the purchase date,
+total, and tax. Amounts are stored in integer cents. Missing or conflicting OCR
+fields are returned as `null`.
 
 Docker Compose runs the web app, OCR service, and MongoDB together. The upload
 page scans receipts and lets users review the extracted details. The receipt
 API saves and retrieves reviewed receipts in MongoDB. The expense dashboard
 shows monthly spending totals and a breakdown by category.
 See the [assignment requirements](./instructions.md).
+
+## Team
+
+- [Yuyang](https://github.com/Yuyang-Ding1102) — Docker and infrastructure
+- [Ali](https://github.com/AliG119) — Frontend and receipt upload
+- [Yvonne](https://github.com/Lyvoj) — Dashboard and analytics
+- [Sirius](https://github.com/S1rius-Yang) — Backend APIs and database
+- [Zihan](https://github.com/Vent1Zzz) — OCR and receipt processing
 
 ## Run the receipt scanner with Docker Compose
 
@@ -47,8 +54,8 @@ docker compose ps
 ```
 
 The service uses `mongo:7.0.48` and publishes its port only on localhost.
-Connect from your computer with `mongodb://127.0.0.1:27017/receipt_tracker`;
-this local development service requires no credentials or starter data.
+Connect from your computer with `mongodb://127.0.0.1:27017/receipt_tracker`.
+This local development service requires no credentials or starter data.
 
 If port 27017 is occupied, set `MONGO_PORT` before starting the service:
 `export MONGO_PORT=27018` on macOS/Linux, or `$env:MONGO_PORT="27018"` in
@@ -87,9 +94,9 @@ on your computer maps to port 5000 inside the container. If port 8000 is in use,
 run `docker run --rm -p 127.0.0.1:8001:5000 receipt-web` and open
 [http://localhost:8001/](http://localhost:8001/).
 
-Press `Ctrl+C` in the terminal to stop the server; `--rm` removes the stopped
-container. After changing the app, template, or JavaScript, rebuild the image
-and start a new container to see the changes.
+Press `Ctrl+C` in the terminal to stop the server. The `--rm` option removes the
+stopped container. After changing the app, template, or JavaScript, rebuild the
+image and start a new container to see the changes.
 
 ## Test the Web app
 
@@ -100,9 +107,9 @@ docker build --target test -t receipt-web-test ./web-app
 docker run --rm receipt-web-test
 ```
 
-These pytest/pytest-flask tests check the page, its JavaScript file, database
-configuration, and receipt field validation. Python server coverage must reach
-80%; browser behavior is outside this test scope.
+The pytest and pytest-flask tests cover the upload page, OCR requests, database
+configuration, receipt validation, the receipt API, and dashboard summaries.
+Python server coverage must reach 80%.
 
 ## Reviewed receipt data
 
@@ -122,12 +129,14 @@ The backend validates reviewed receipt objects with these field names. For examp
 
 - Required fields: `merchant` (a nonblank string, up to 200 characters after
   trimming), `date` (a valid `YYYY-MM-DD` calendar date), and `total_cents`.
-- Amounts use nonnegative integer cents: `1875` means $18.75. Fractional values,
-  booleans, and values above the signed 64-bit integer limit are rejected.
-- `subtotal_cents` and `tax_cents` may be omitted or `null` when unknown;
+- Amounts use nonnegative integer cents. For example, `1875` means $18.75.
+  Fractional values, booleans, and values above the signed 64-bit integer limit
+  are rejected.
+- `subtotal_cents` and `tax_cents` may be omitted or `null` when unknown.
   `total_cents` must be provided and cannot be `null`.
 - `category` must be `food`, `transport`, `shopping`, or `other`. Omitting it or
-  sending an empty string defaults to `other`; `null` is not a valid category.
+  sending an empty string defaults to `other`. The API rejects `null` for this
+  field.
 - `raw_text` may be omitted, `null`, or a string up to 20,000 characters.
   Unknown fields are rejected.
 
@@ -201,7 +210,7 @@ docker run --rm --mount "type=bind,source=$((Get-Location).Path)/receipts,target
 
 The mounted files must be readable by the container's non-root user. Run
 `docker run --rm receipt-ocr --help` for usage. Invalid or unreadable images
-produce an error on stderr and a nonzero exit code; successful scans print JSON
+produce an error on stderr and a nonzero exit code. Successful scans print JSON
 to stdout. The client processes one image and exits.
 
 ## Test the OCR client
@@ -215,7 +224,7 @@ docker run --rm receipt-ocr-test
 ```
 
 The test command uses pytest and fails if coverage of the `receipts` package is
-below 80%. Test dependencies are installed from `Pipfile.lock`; the final runtime
+below 80%. Test dependencies are installed from `Pipfile.lock`. The final runtime
 image contains the OCR code and Tesseract without the test tools.
 
 To run the formatting and lint checks in the same test image:

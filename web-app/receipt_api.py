@@ -1,8 +1,9 @@
-"""JSON receipt creation and query endpoints backed by a MongoDB collection."""
+"""JSON receipt endpoints backed by a MongoDB collection."""
 
 from datetime import datetime, timezone
 from bson import ObjectId
 from flask import Blueprint, current_app, jsonify, request, url_for
+from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
 from receipt_model import CATEGORIES, valid_date, validate_receipt
@@ -131,3 +132,27 @@ def get_receipt(receipt_id):
     if document is None:
         return jsonify(error="Receipt not found"), 404
     return jsonify(serialize(document))
+
+
+@api.patch("/<receipt_id>")
+def edit_receipt(receipt_id):
+    """Atomically update only the supplied editable fields."""
+    identifier = object_id(receipt_id)
+    request.max_content_length = 65_536
+    changes = validate_receipt(request.get_json(), partial=True)
+    changes["updated_at"] = timestamp()
+    document = collection().find_one_and_update(
+        {"_id": identifier}, {"$set": changes}, return_document=ReturnDocument.AFTER
+    )
+    if document is None:
+        return jsonify(error="Receipt not found"), 404
+    return jsonify(serialize(document))
+
+
+@api.delete("/<receipt_id>")
+def delete_receipt(receipt_id):
+    """Delete one receipt and its expense record."""
+    result = collection().delete_one({"_id": object_id(receipt_id)})
+    if result.deleted_count == 0:
+        return jsonify(error="Receipt not found"), 404
+    return "", 204
