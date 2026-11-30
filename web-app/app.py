@@ -108,7 +108,9 @@ def create_app(config=None, collection=None):
         return Response(
             output.getvalue(),
             mimetype="text/csv",
-            headers={"Content-Disposition": 'attachment; filename="monthly-spending.csv"'},
+            headers={
+                "Content-Disposition": 'attachment; filename="monthly-spending.csv"'
+            },
         )
 
     @application.errorhandler(413)
