@@ -17,7 +17,7 @@ def format_dollars(total_cents):
     return f"{dollars}.{cents:02d}"
 
 
-def spending_summary_rows(receipts):
+def spending_summary_rows(receipts, selected_month=""):
     """Build monthly and category totals from saved receipts."""
     monthly_totals = {}
     category_totals = {}
@@ -34,6 +34,9 @@ def spending_summary_rows(receipts):
 
         month = receipt_date[:7]
         monthly_totals[month] = monthly_totals.get(month, 0) + amount
+
+        if selected_month and month != selected_month:
+            continue
 
         category = receipt.get("category")
         if not isinstance(category, str) or category not in CATEGORIES:
@@ -124,12 +127,26 @@ def create_app(config=None, collection=None):
 
     @application.get("/dashboard")
     def expense_dashboard():
-        """Render monthly spending and spending by category."""
+        """Render monthly totals and optionally filter the category chart."""
+        selected_month = request.args.get("month", "")
+        if selected_month:
+            try:
+                valid_date(f"{selected_month}-01")
+            except ValueError:
+                return (
+                    render_template(
+                        "dashboard.html", load_error="Choose a month in YYYY-MM format."
+                    ),
+                    400,
+                )
+
         try:
             receipts = application.extensions["receipts"].find(
                 {}, {"_id": 0, "date": 1, "total_cents": 1, "category": 1}
             )
-            monthly_rows, category_rows = spending_summary_rows(receipts)
+            monthly_rows, category_rows = spending_summary_rows(
+                receipts, selected_month
+            )
         except PyMongoError:
             return (
                 render_template(
@@ -143,6 +160,7 @@ def create_app(config=None, collection=None):
             "dashboard.html",
             monthly_totals=monthly_rows,
             category_totals=category_rows,
+            selected_month=selected_month,
         )
 
     return application
