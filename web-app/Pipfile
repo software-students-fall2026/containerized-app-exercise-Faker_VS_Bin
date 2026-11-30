@@ -14,6 +14,7 @@ pymongo = "~=4.18"
 pytest = "*"
 pytest-cov = "*"
 pytest-flask = "*"
+pytest-playwright = "*"
 
 [requires]
 python_version = "3.10"

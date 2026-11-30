@@ -5,11 +5,13 @@ const removeButton = document.querySelector("#remove-receipt");
 const scanButton = document.querySelector("#scan-receipt");
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg"]);
 const MAX_BYTES = 5_000_000;
-
+const saveButton = document.querySelector("#save-receipt");
 let previewUrl = null;
 let selectionVersion = 0;
 let scanController = null;
-
+let saveState = "idle";
+let pendingSave = null;
+let receiptRawText = null;
 function clearPreview() {
   resetReceiptScan();
   preview.hidden = true;
@@ -19,6 +21,8 @@ function clearPreview() {
     URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
+
+  renderSaveState();
 }
 
 function resetSelection(text = "") {
@@ -84,6 +88,7 @@ fileInput.addEventListener("change", async () => {
     preview.src = url;
     preview.hidden = false;
     scanButton.disabled = false;
+    renderSaveState();
     message.textContent = `Preview ready: ${file.name}`;
   } catch {
     if (thisSelection !== selectionVersion) {
@@ -113,11 +118,15 @@ function centsToInput(cents) {
 function clearReviewForm() {
   reviewForm.reset();
   reviewMessage.textContent = "";
+  pendingSave = null;
+  receiptRawText = null;
+  saveState = "idle";
+  renderSaveState();
 }
 
 function fillReviewForm(receipt) {
   clearReviewForm();
-
+  receiptRawText = receipt.raw_text ?? null;
   const fields = reviewForm.elements;
 
   fields.namedItem("merchant").value = receipt.merchant ?? "";
@@ -142,18 +151,7 @@ removeButton.addEventListener("click", clearReviewForm);
 reviewForm.addEventListener("input", () => {
   reviewMessage.textContent = "";
 });
-
-reviewForm.addEventListener("submit", (event) => {
-  // Keep the browser on this page.
-  event.preventDefault();
-
-  if (preview.hidden) {
-    reviewMessage.textContent = "Choose a valid receipt image first.";
-    return;
-  }
-
-  reviewMessage.textContent = "Receipt details checked.";
-});
+reviewForm.addEventListener("submit",saveReceipt);
 function setReviewDisabled(disabled) {
   for (const control of reviewForm.elements) {
     control.disabled = disabled;
@@ -239,3 +237,156 @@ async function scanReceipt() {
 }
 
 scanButton.addEventListener("click", scanReceipt);
+function renderSaveState() {
+  const saving = saveState === "saving";
+  const uncertain = saveState === "uncertain";
+  const saved = saveState === "saved";
+
+  setReviewDisabled(saving || uncertain || saved || scanController !== null);
+
+  fileInput.disabled = saving || uncertain;
+  removeButton.disabled =
+    saving || uncertain || fileInput.files.length === 0;
+
+  scanButton.disabled =
+    saving || uncertain || saved || preview.hidden || scanController !== null;
+
+  saveButton.disabled =
+    saving || saved || preview.hidden || scanController !== null;
+
+  saveButton.textContent = saving
+    ? "Saving…"
+    : uncertain
+      ? "Retry saving"
+      : saved
+        ? "Saved"
+        : "Save expense";
+}
+
+function inputToCents(value, optional = false) {
+  const text = value.trim();
+
+  if (optional && text === "") {
+    return null;
+  }
+
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) {
+    throw new Error(
+      "Amounts must be nonnegative, with at most two decimals."
+    );
+  }
+
+  const [whole, fraction = ""] = text.split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+
+  if (!Number.isSafeInteger(cents)) {
+    throw new Error("An amount is too large.");
+  }
+
+  return cents;
+}
+
+function readReviewedReceipt() {
+  const fields = reviewForm.elements;
+  const merchant = fields.namedItem("merchant").value.trim();
+
+  if (!merchant || merchant.length > 200) {
+    throw new Error("Enter a merchant name of 1 to 200 characters.");
+  }
+
+  return {
+    merchant,
+    date: fields.namedItem("date").value,
+    subtotal_cents: inputToCents(fields.namedItem("subtotal").value, true),
+    tax_cents: inputToCents(fields.namedItem("tax").value, true),
+    total_cents: inputToCents(fields.namedItem("total").value),
+    category: fields.namedItem("category").value || "other",
+    raw_text: receiptRawText,
+  };
+}
+
+async function saveReceipt(event) {
+  event.preventDefault();
+
+  if (
+    saveState === "saving" ||
+    saveState === "saved" ||
+    scanController !== null
+  ) {
+    return;
+  }
+
+  if (preview.hidden) {
+    reviewMessage.textContent = "Choose a valid receipt image first.";
+    return;
+  }
+
+  // Reuse the existing operation when retrying an uncertain save.
+  if (pendingSave === null) {
+    if (!reviewForm.reportValidity()) {
+      return;
+    }
+
+    try {
+      pendingSave = {
+        key: crypto.randomUUID(),
+        body: readReviewedReceipt(),
+      };
+    } catch (error) {
+      reviewMessage.textContent = error.message;
+      return;
+    }
+  }
+
+  saveState = "saving";
+  renderSaveState();
+  reviewMessage.textContent = "Saving expense…";
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch("/api/receipts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": pendingSave.key,
+      },
+      body: JSON.stringify(pendingSave.body),
+      signal: controller.signal,
+    });
+
+    const result = await response.json().catch(() => null);
+
+    // These responses mean the request was rejected before saving.
+    if ([400, 404, 413, 415, 422].includes(response.status)) {
+      saveState = "idle";
+      pendingSave = null;
+
+      reviewMessage.textContent =
+        response.status === 404
+          ? "Saving is not connected yet."
+          : typeof result?.error === "string"
+            ? result.error
+            : "Check the receipt details and try again.";
+      return;
+    }
+
+    if (!response.ok || typeof result?.id !== "string" || !result.id) {
+      throw new Error("Saving was not confirmed.");
+    }
+
+    saveState = "saved";
+    pendingSave = null;
+    reviewMessage.textContent = "Expense saved. Reference: " + result.id;
+  } catch {
+    saveState = "uncertain";
+    reviewMessage.textContent =
+      "Could not confirm saving. Your details are kept. Retry saving.";
+  } finally {
+    clearTimeout(timer);
+    renderSaveState();
+  }
+}
+
+renderSaveState();
