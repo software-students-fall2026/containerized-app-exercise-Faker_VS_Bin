@@ -4,18 +4,22 @@ import re
 
 from receipts.dates import is_date_line, purchase_date
 
-_MONEY = r"(-?\d{1,3}(?:,\d{3})+\.\d{2}|-?\d+\.\d{2})"
+_MONEY = r"(-?(?:\d{1,3}(?:\s*,\s*\d{3})+|\d+)\s*[.,]\s*\d{2})"
 _TOTAL = re.compile(
     rf"(grand total|total(?: due| paid)?|amount due|balance due)\s*:?\s*\$?\s*{_MONEY}",
     re.IGNORECASE,
 )
 _TAX = re.compile(
-    r"(?:total tax|sales tax|tax|VAT)\s*(?:\(?\d+(?:\.\d+)?\s*%\)?)?"
+    r"(?:total tax|sales tax|tax|VAT)\s*(?:\(?\d+(?:[.,]\d+)?\s*%\)?)?"
     rf"\s*:?\s*\$?\s*{_MONEY}",
     re.IGNORECASE,
 )
 _SUBTOTAL = re.compile(rf"sub\s*-?\s*total\s*:?\s*\$?\s*{_MONEY}", re.IGNORECASE)
 _MERCHANT_LABEL = re.compile(r"(?:merchant|store)(?: name)?\s*:\s*(.*)", re.IGNORECASE)
+_STORE_NUMBER = re.compile(
+    r"#?\s*\d+(?:\s*[|;,]?\s*(?:register|reg|till|terminal|cashier)\b.*)?",
+    re.IGNORECASE,
+)
 _ITEM_HEADER = re.compile(
     r"^(?:items?|qty|quantity|description)"
     r"(?:$|\s+(?:qty|quantity|price|amount|description|item)\b)",
@@ -49,7 +53,7 @@ _SUMMARY_PATTERNS = (_TOTAL, _TAX, _SUBTOTAL)
 
 
 def _cents(amount: str) -> int:
-    return int(amount.replace(",", "").replace(".", ""))
+    return int(re.sub(r"[.,\s]", "", amount))
 
 
 def _unambiguous(values: set[int]) -> int | None:
@@ -76,6 +80,11 @@ def _summary_rows(lines: list[str]):
         yield f"{lines[index - 1]} {line}"
 
 
+def _merchant_identity(name: str) -> str:
+    """Match repeated logo/header spellings without punctuation or branch IDs."""
+    return "".join(char for char in name.partition("#")[0].casefold() if char.isalnum())
+
+
 def _printed_merchant(lines: list[str]) -> str | None:
     """Prefer a labeled merchant over the first plausible heading above the date."""
     heading = None
@@ -84,6 +93,8 @@ def _printed_merchant(lines: list[str]) -> str | None:
         line = line.strip(" *|=")
         labeled = _MERCHANT_LABEL.fullmatch(line)
         name = labeled.group(1) if labeled else line
+        if labeled and _STORE_NUMBER.fullmatch(name):
+            continue
         if is_date_line(line):
             above_date = False
             continue
@@ -102,7 +113,13 @@ def _printed_merchant(lines: list[str]) -> str | None:
             continue
         if labeled:
             return name
-        if above_date and heading is None:
+        if above_date and (
+            heading is None
+            or (
+                len(name) > len(heading)
+                and _merchant_identity(name) == _merchant_identity(heading)
+            )
+        ):
             heading = name
     return heading
 
