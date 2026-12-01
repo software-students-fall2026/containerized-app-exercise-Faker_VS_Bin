@@ -31,27 +31,53 @@ IMAGE_SIGNATURES = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\
 
 
 def _ocr_input(image, stack):
-    """Apply a camera JPEG's display orientation before passing its pixels to OCR."""
+    """Orient camera photos and enlarge small receipt text before recognition."""
     header = image.read(8)
     image.seek(0)
-    if header.startswith(IMAGE_SIGNATURES["image/png"]):
-        return image
-    if not header.startswith(IMAGE_SIGNATURES["image/jpeg"]):
+    image_format = next(
+        (
+            media_type.split("/")[1].upper()
+            for media_type, signature in IMAGE_SIGNATURES.items()
+            if header.startswith(signature)
+        ),
+        None,
+    )
+    if image_format is None:
         raise ReceiptOCRError("Use a PNG or JPEG receipt image.")
 
     try:
-        photo = stack.enter_context(Image.open(image, formats=["JPEG"]))
+        photo = stack.enter_context(Image.open(image, formats=[image_format]))
         orientation = photo.getexif().get(ExifTags.Base.Orientation)
-        if orientation not in range(2, 9):
+        display_width = photo.height if orientation in range(5, 9) else photo.width
+        # Upsampling already readable text can reduce accuracy. Bound expansion
+        # for unusually tall images as well as keeping larger scans untouched.
+        enlarge = display_width < 500 and photo.width * photo.height * 9 <= 20_000_000
+        if orientation not in range(2, 9) and not enlarge:
             image.seek(0)
             return image
 
         # Tesseract accepts a grayscale PGM stream, without copying EXIF metadata.
         photo.draft("L", photo.size)
         ImageOps.exif_transpose(photo, in_place=True)
+        if "A" in photo.getbands() or "transparency" in photo.info:
+            rgba = stack.enter_context(photo.convert("RGBA"))
+            photo = stack.enter_context(Image.new("RGBA", photo.size, "white"))
+            photo.alpha_composite(rgba)
         grayscale = stack.enter_context(photo.convert("L"))
+        if enlarge:
+            grayscale = stack.enter_context(
+                grayscale.resize(
+                    (grayscale.width * 3, grayscale.height * 3),
+                    Image.Resampling.LANCZOS,
+                )
+            )
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
-        raise ReceiptOCRError("Could not read the JPEG receipt image.") from exc
+        message = (
+            "Could not read the JPEG receipt image."
+            if image_format == "JPEG"
+            else "Tesseract could not read the PNG receipt image."
+        )
+        raise ReceiptOCRError(message) from exc
 
     pixels = stack.enter_context(TemporaryFile())
     grayscale.save(pixels, format="PPM")
